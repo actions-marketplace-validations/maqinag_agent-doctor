@@ -1,7 +1,10 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { bin, fixture } from './helpers.js';
+
+const packageVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version;
 
 function cli(status, ...args) {
   const result = spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8' });
@@ -12,7 +15,7 @@ function cli(status, ...args) {
 
 test('help, version and invalid usage', () => {
   for (const flag of ['--help', '-h']) assert.match(cli(0, flag), /Usage/);
-  for (const flag of ['--version', '-v']) assert.equal(cli(0, flag).trim(), '0.2.0');
+  for (const flag of ['--version', '-v']) assert.equal(cli(0, flag).trim(), packageVersion);
   cli(2, 'unknown');
   cli(2, 'list', '--format', 'sarif');
   cli(2, 'check', '--stric');
@@ -30,7 +33,7 @@ test('check text, strict, JSON, SARIF and config selection', t => {
   const report = JSON.parse(cli(1, 'check', root, '--format', 'json'));
   assert.deepEqual(report.summary, { errors: 1, warnings: 1, info: 0 });
   assert.equal(report.rootDir, root);
-  assert.equal(report.version, '0.2.0');
+  assert.equal(report.version, packageVersion);
   const sarif = JSON.parse(cli(1, 'check', root, '--format=sarif'));
   assert.equal(sarif.version, '2.1.0');
   assert.equal(sarif.runs[0].results[0].level, 'error');

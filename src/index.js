@@ -1,12 +1,14 @@
+import { createRequire } from 'node:module';
 import { discover, listWorkspace, loadConfig, read, workspace } from './discovery.js';
 import { checkMcp } from './checks/mcp.js';
 import { applyFixes } from './fix.js';
 import { scanSecrets, checkIgnore, checkInstructions, checkSkill } from './checks/content.js';
 
 export { listWorkspace };
+export { listBackups, rollbackLatest } from './backup.js';
 export { initWorkspace, syncInstructions } from './sync.js';
 export { formatReport } from './formatters.js';
-export const version = '0.2.0';
+export const { version } = createRequire(import.meta.url)('../package.json');
 
 export function checkWorkspace(dir, options = {}) {
   const rootDir = workspace(dir);

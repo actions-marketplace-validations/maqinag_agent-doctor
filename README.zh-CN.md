@@ -15,17 +15,34 @@ npx github:maqinag/agent-doctor check .
 源码目录下可运行 `node bin/agent-doctor.mjs check .`。全局安装后可使用以下命令。
 
 ```sh
+npm install -g github:maqinag/agent-doctor
 agent-doctor list . --format json
 agent-doctor check . --strict
 agent-doctor check . --format sarif
 agent-doctor init .
 agent-doctor sync . --targets claude,copilot --dry-run
+agent-doctor sync . --targets claude,copilot --diff
 agent-doctor sync . --targets claude,copilot --check
 ```
 
 `init` 创建 `.agent-doctor.json`，加 `--force` 可重置。`ignoreRules` 按规则编号过滤，`ignorePaths` 按相对路径过滤检查范围。`sync.from` 和 `sync.targets` 指定同步来源与目标，命令行的 `--from` 和 `--targets` 优先。
 
-**同步会覆盖目标文件的全部内容。** 默认读取 `AGENTS.md`，添加托管注释后写入 `CLAUDE.md`、`.cursorrules`、`.github/copilot-instructions.md`、`GEMINI.md` 和 `.windsurfrules`。`--dry-run` 仅预览，`--check` 仅检查差异。
+**同步会覆盖目标文件的全部内容。** 默认读取 `AGENTS.md`，添加托管注释后写入 `CLAUDE.md`、`.cursorrules`、`.github/copilot-instructions.md`、`GEMINI.md` 和 `.windsurfrules`。`--dry-run` 仅列出受影响的文件，`--diff` 只读预览删除行（`-`）与新增行（`+`）。配合 `--check` 使用时，存在差异会返回退出码 1。检测到疑似凭据时会隐藏对应文件的差异。检测可能漏报，请避免将预览输出到公开日志。
+
+### 备份和回滚
+
+同步前会检查所有目标。缺失的文件可以创建，托管来源一致的文件可以更新。已有文件缺少托管头、内容为空或来源不同时，整批同步会停止。先查看差异，确认可以覆盖后再单独执行带 `--force` 的命令。
+
+```sh
+agent-doctor sync . --targets claude --diff
+agent-doctor sync . --targets claude --force
+agent-doctor backup list .
+agent-doctor rollback . --latest
+```
+
+每次有变更时，同步会先把原始字节和原先缺失的文件清单保存到用户目录下的 `~/.agent-doctor/backups/<工作区路径哈希>/`。备份未加密，需自行保管和清理。预览、只读检查和无变更同步不创建备份。写入中途失败会自动回滚。如果回滚未完成，请保留备份并检查报错中列出的文件。
+
+`--latest` 恢复当前工作区最近一批可用备份（active 或 pending），并移除该批次新建的文件。检测到后续编辑会停止整批恢复。再次执行可继续回退更早的批次。`check --fix` 的 AD005 指令修复也使用此机制，Skill 和忽略文件修复不在同步备份范围内。请避免并发写入。
 
 ## 检查规则
 
@@ -48,7 +65,7 @@ agent-doctor sync . --targets claude,copilot --check
 运行 `agent-doctor check . --fix`，或调用 `checkWorkspace('.', { fix: true })`。修复后会重新检查，退出码取决于剩余问题。JSON 的 `fixed` 数组列出已修改的规则编号和文件路径。建议检查 Git 差异。
 
 - **AD007** 将已发现但未忽略的本地敏感文件追加到根目录的 `.gitignore`，文件不存在时自动创建。
-- **AD005** 仅重新同步已配置且带有 agent-doctor 托管头的现有目标文件。手写文件保持原样，缺失的目标不会自动创建。
+- **AD005** 仅重新同步已配置且托管头来源匹配的现有目标文件。手写文件保持原样，缺失的目标不会自动创建。
 - **AD006** 根据合法的短横线分隔小写目录名，修改或补充 YAML 文件头中的简单 `name` 字段。缺失的描述、损坏或含义不明确的文件头需手动处理。
 
 AD001 至 AD004 均需手动处理。修复时会跳过检测到密钥的文件，也不会从指令源复制检测到的密钥。

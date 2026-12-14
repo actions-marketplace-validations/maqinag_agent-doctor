@@ -1,15 +1,8 @@
+import { previewDiff } from './diff.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { configName, defaults, loadConfig, localPath, read, targets, workspace } from './discovery.js';
-
-export function writablePath(root, file) {
-  const dest = localPath(root, file);
-  const stat = fs.statSync(dest, { throwIfNoEntry: false });
-  if (stat && (!stat.isFile() || stat.nlink > 1)) {
-    throw new Error('Refusing to overwrite a hard link or non-regular file.');
-  }
-  return dest;
-}
+import { saveChanges, snapshot, writablePath } from './backup.js';
 
 export function initWorkspace(dir, { force = false } = {}) {
   const root = path.resolve(dir ?? '.');
@@ -25,6 +18,10 @@ export function managedContent(label, body) {
   return `<!-- Managed by agent-doctor from ${label}. Do not edit directly. -->\n\n` + body;
 }
 
+export function managedBy(text, label) {
+  return text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').startsWith(managedContent(label, ''));
+}
+
 export function syncInstructions(dir, options = {}) {
   const root = workspace(dir);
   const config = loadConfig(root).sync;
@@ -37,19 +34,28 @@ export function syncInstructions(dir, options = {}) {
   const source = localPath(root, from);
   const label = path.relative(root, source).split(path.sep).join('/');
   const content = managedContent(label, read(root, from));
+  const changes = [];
+  const protectedFiles = [];
   const drift = [];
+  const diffs = {};
   for (const name of new Set(names)) {
     const file = targets[name];
     const dest = writablePath(root, file);
     if (path.relative(source, dest) === '') throw new Error('Source cannot also be a target.');
-    if (!fs.existsSync(dest) || fs.readFileSync(dest, 'utf8') !== content) drift.push(file);
+    const bytes = snapshot(root, file);
+    const before = bytes?.toString('utf8') ?? '';
+    if (before === content) continue;
+    if (bytes !== null && !managedBy(before, label)) protectedFiles.push(file);
+    changes.push({ file, before: bytes, after: Buffer.from(content) });
+    drift.push(file);
+    if (options.diff) diffs[file] = previewDiff(before, content);
   }
-  if (!options.check && !options.dryRun) {
-    for (const file of drift) {
-      const dest = writablePath(root, file);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, content);
-    }
+  const result = { from: label, drift, ...(options.diff && { diffs }) };
+  if (protectedFiles.length) result.protectedFiles = protectedFiles;
+  if (options.check || options.dryRun || options.diff || !changes.length) return result;
+  if (protectedFiles.length && options.force !== true) {
+    throw new Error('Protected targets: ' + protectedFiles.join(', ') + '. Review --diff before using --force.');
   }
-  return { from: label, drift };
+  result.backup = saveChanges(root, changes);
+  return result;
 }

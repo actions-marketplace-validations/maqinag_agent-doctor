@@ -19,11 +19,12 @@ npx github:maqinag/agent-doctor check .
 From a source checkout, run `node bin/agent-doctor.mjs check .`. With a global npm installation, use the shorter commands below.
 
 ```sh
-npm install -g agent-doctor
+npm install -g github:maqinag/agent-doctor
 agent-doctor list .
 agent-doctor check . --strict
 agent-doctor init .
 agent-doctor sync . --targets claude,copilot --dry-run
+agent-doctor sync . --targets claude,copilot --diff
 ```
 
 ## Features
@@ -39,9 +40,11 @@ The directory defaults to the working directory. Paths supplied to `--config` an
 
 ```text
 agent-doctor check [dir] [--format text|json|sarif] [--strict] [--fix] [--no-color] [--config path]
+agent-doctor backup list [dir]
+agent-doctor rollback [dir] --latest
 agent-doctor list [dir] [--format text|json] [--no-color]
 agent-doctor init [dir] [--force]
-agent-doctor sync [dir] [--from file] [--targets csv] [--dry-run] [--check] [--no-color]
+agent-doctor sync [dir] [--from file] [--targets csv] [--force] [--dry-run] [--diff] [--check] [--no-color]
 agent-doctor --help | -h
 agent-doctor --version | -v
 ```
@@ -53,14 +56,14 @@ agent-doctor --version | -v
 Run `agent-doctor check . --fix` or call `checkWorkspace('.', { fix: true })`. Review the diff afterward. The audit runs again and the exit status reflects remaining findings. JSON includes a `fixed` list of rule IDs and affected paths.
 
 - **AD007** appends missing entries for detected local files to the root `.gitignore`, creating it if needed.
-- **AD005** refreshes existing configured targets with the agent-doctor managed header. Handwritten and missing targets are left alone.
+- **AD005** refreshes existing configured targets with a managed header matching the configured source. Handwritten and missing targets are left alone.
 - **AD006** corrects or inserts a simple frontmatter `name` for a kebab-case skill directory. Supply missing descriptions and repair malformed or ambiguous frontmatter manually.
 
 Fix AD001–AD004 manually. The fixer skips detected secrets and never copies them from the instruction source.
 
 ### Sync safely
 
-Create and review `AGENTS.md` first. **Sync replaces the entire contents of each selected target** with a managed comment and a copy of the source. Both `--dry-run` and `--check` leave files untouched. With no configuration or overrides, sync selects all five targets.
+Create and review `AGENTS.md` first. **Sync replaces the entire contents of each selected target** with a managed comment and a copy of the source. `--dry-run` lists affected paths. `--diff` shows removed (`-`) and added (`+`) lines without writing files. Add `--check` to exit with code 1 on drift. Suspected credentials suppress the affected preview, but detection is heuristic. Keep previews out of public logs. With no configuration or overrides, sync selects all five targets.
 
 | Target | Destination |
 | --- | --- |
@@ -69,6 +72,21 @@ Create and review `AGENTS.md` first. **Sync replaces the entire contents of each
 | copilot | `.github/copilot-instructions.md` |
 | gemini | `GEMINI.md` |
 | windsurf | `.windsurfrules` |
+
+### Backups and recovery
+
+Sync checks every selected target before writing. New files and files managed from the same source are allowed. An existing file without the matching header (including an empty file) blocks the whole batch. Review the diff before explicitly replacing it.
+
+```sh
+agent-doctor sync . --targets claude --diff
+agent-doctor sync . --targets claude --force
+agent-doctor backup list .
+agent-doctor rollback . --latest
+```
+
+Each changed batch saves original bytes and records missing files under `~/.agent-doctor/backups/<workspace-hash>/`. Backups are local, unencrypted and retained until you remove them. Keep this directory private. Previews, checks and unchanged syncs create no backup. A write failure triggers automatic rollback. If recovery is incomplete, keep the backup and inspect the reported files.
+
+`--latest` restores the newest active or pending batch for this workspace and removes files it created. Later edits block restoration of the entire batch. Repeating the command walks back older batches. The same protection applies to AD005 instruction updates in `check --fix`. Skill and ignore-file fixes are outside the sync backup. Avoid concurrent writers.
 
 `init` creates `.agent-doctor.json`. Use `--force` to reset an existing configuration. This example narrows sync to two targets and excludes specialized Cursor rules from the audit.
 

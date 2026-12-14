@@ -1,7 +1,9 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { glob, localPath, read, targets } from './discovery.js';
-import { containsSecret, frontmatter, managedHeader, skillName } from './checks/content.js';
-import { managedContent, writablePath } from './sync.js';
+import { containsSecret, frontmatter, skillName } from './checks/content.js';
+import { managedBy, managedContent } from './sync.js';
+import { saveChanges, writablePath } from './backup.js';
 
 function unsafe(text) {
   return containsSecret(text, { embedded: true }) || /[\uFFFD\0]/.test(text);
@@ -38,7 +40,9 @@ function renameSkill(file, text) {
 export function applyFixes(files, config, findings) {
   const { rootDir: root } = files;
   const { from, targets: selected } = config.sync;
+  const label = path.relative(root, path.resolve(root, from)).split(path.sep).join('/');
   const fixed = [];
+  const instructions = [];
   const pending = new Set();
   for (const { ruleId, file } of findings) {
     if (ruleId === 'AD007') {
@@ -51,20 +55,26 @@ export function applyFixes(files, config, findings) {
     const before = raw.replace(/^\uFEFF/, '');
     let after;
     if (ruleId === 'AD005') {
-      if (!managedHeader.test(before) || file === from || !files.instructions.includes(from)
+      if (!managedBy(raw, label) || file === label || !files.instructions.includes(from)
           || !selected.some(key => targets[key] === file)) continue;
       const source = read(root, from);
-      if (!source.trim() || unsafe(source) || files.mcp.includes(from) || files.local.includes(from)) continue;
-      after = managedContent(from, source);
+      if (!source.trim() || unsafe(source) || files.mcp.includes(label) || files.local.includes(label)) continue;
+      after = managedContent(label, source);
     } else {
       after = renameSkill(file, before);
     }
     if (before === after) continue;
     const dest = writablePath(root, file);
     const bom = raw.startsWith('\uFEFF') ? '\uFEFF' : '';
-    fs.writeFileSync(dest, bom + after);
+    if (ruleId === 'AD005') {
+      instructions.push({ file, before: Buffer.from(raw), after: Buffer.from(bom + after) });
+    } else {
+      fs.writeFileSync(dest, bom + after);
+    }
     fixed.push({ ruleId, file });
   }
+
+  saveChanges(root, instructions);
 
   if (pending.size && !config.ignorePaths.some(pattern => glob(pattern).test('.gitignore'))) {
     const dest = writablePath(root, '.gitignore');

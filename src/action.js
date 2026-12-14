@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkWorkspace, formatReport, syncInstructions } from './index.js';
-import { writablePath } from './sync.js';
+import { writablePath } from './backup.js';
 
 function boolean(value) {
   if (value !== 'true' && value !== 'false') throw new Error('Expected true or false.');

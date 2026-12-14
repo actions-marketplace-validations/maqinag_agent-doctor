@@ -47,7 +47,7 @@ export function checkSkill(file, text, add) {
 }
 
 export function checkInstructions(files, add) {
-  if (files.length < 2) return;
+  if (!files.length) return;
   const normalize = text => text.replace(/\r\n/g, '\n')
     .replace(managedHeader, '').trim();
   const reference = normalize(files[0].text);
