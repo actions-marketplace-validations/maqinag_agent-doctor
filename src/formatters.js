@@ -1,0 +1,50 @@
+function sarif({ version, findings }) {
+  const driver = {
+    name: 'agent-doctor',
+    version,
+    informationUri: 'https://github.com/maqinag/agent-doctor',
+    rules: [...new Set(findings.map(f => f.ruleId))].map(id => ({ id })),
+  };
+  const results = findings.map(({ ruleId, severity, file, line, message, suggestion }) => ({
+    ruleId,
+    level: { error: 'error', warn: 'warning', info: 'note' }[severity],
+    message: { text: [message, suggestion].filter(Boolean).join(' ') },
+    locations: [{
+      physicalLocation: {
+        artifactLocation: { uri: file.split('/').map(encodeURIComponent).join('/') },
+        region: { startLine: line ?? 1 },
+      },
+    }],
+  }));
+  return {
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    version: '2.1.0',
+    runs: [{ tool: { driver }, results }],
+  };
+}
+
+export function formatReport(report, format = 'text', { color = process.stdout.isTTY } = {}) {
+  if (format === 'json') return JSON.stringify(report, null, 2);
+  if (format === 'sarif') return JSON.stringify(sarif(report), null, 2);
+  if (format !== 'text') throw new Error('Expected text, json or sarif.');
+  const paint = (code, text) => color && process.env.NO_COLOR === undefined
+    ? `\x1b[${code}m${text}\x1b[0m` : text;
+  const groups = new Map();
+  for (const finding of report.findings) {
+    if (!groups.has(finding.file)) groups.set(finding.file, []);
+    groups.get(finding.file).push(finding);
+  }
+  const lines = [];
+  for (const [file, entries] of groups) {
+    lines.push(paint(1, file));
+    for (const { severity, ruleId, message, line, suggestion } of entries) {
+      const level = paint({ error: 31, warn: 33, info: 36 }[severity], severity);
+      lines.push(`  ${level} ${ruleId}${line ? ` (line ${line})` : ''}  ${message}`);
+      if (suggestion) lines.push(`    ${suggestion}`);
+    }
+    lines.push('');
+  }
+  const { errors, warnings, info } = report.summary;
+  lines.push(`${errors} errors, ${warnings} warnings, ${info} info`);
+  return lines.join('\n');
+}

@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { bin, fixture } from './helpers.js';
+
+function cli(status, ...args) {
+  const result = spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, status, result.stderr + result.stdout);
+  return result.stdout;
+}
+
+test('help, version and invalid usage', () => {
+  for (const flag of ['--help', '-h']) assert.match(cli(0, flag), /Usage/);
+  for (const flag of ['--version', '-v']) assert.equal(cli(0, flag).trim(), '0.1.0');
+  cli(2, 'unknown');
+  cli(2, 'list', '--format', 'sarif');
+  cli(2, 'check', '--stric');
+});
+
+test('check text, strict, JSON, SARIF and config selection', t => {
+  const { root, write } = fixture(t, { '.env': 'TEST=never-print-this' });
+  const out = cli(0, 'check', root, '--no-color');
+  assert.match(out, /AD007/);
+  assert.doesNotMatch(out, /\x1b|never-print-this/);
+  cli(1, 'check', root, '--strict');
+  write('custom.json', { ignoreRules: ['AD007'] });
+  cli(0, 'check', root, '--strict', '--config', 'custom.json');
+  write('.mcp.json', '{}');
+  const report = JSON.parse(cli(1, 'check', root, '--format', 'json'));
+  assert.deepEqual(report.summary, { errors: 1, warnings: 1, info: 0 });
+  assert.equal(report.rootDir, root);
+  assert.equal(report.version, '0.1.0');
+  const sarif = JSON.parse(cli(1, 'check', root, '--format=sarif'));
+  assert.equal(sarif.version, '2.1.0');
+  assert.equal(sarif.runs[0].results[0].level, 'error');
+  assert.equal(sarif.runs[0].results[1].level, 'warning');
+  assert.equal(sarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, '.mcp.json');
+});
+
+test('sync preview, check, write, list and missing source', t => {
+  const { root, write } = fixture(t);
+  cli(2, 'sync', root);
+  write('AGENTS.md', 'Test.');
+  const args = ['sync', root, '--targets', 'claude,copilot'];
+  assert.match(cli(0, ...args, '--dry-run'), /Would update/);
+  cli(1, ...args, '--check');
+  cli(0, ...args);
+  cli(0, ...args, '--check');
+  assert.match(cli(0, 'list', root), /CLAUDE.md/);
+  assert.equal(JSON.parse(cli(0, 'list', root, '--format=json')).instructions.length, 3);
+});
+
+test('init protects existing configuration unless forced', t => {
+  const { root, read } = fixture(t);
+  cli(0, 'init', root);
+  assert.equal(JSON.parse(read('.agent-doctor.json')).sync.from, 'AGENTS.md');
+  cli(2, 'init', root);
+  cli(0, 'init', root, '--force');
+});
