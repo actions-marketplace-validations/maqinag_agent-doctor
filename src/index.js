@@ -1,11 +1,12 @@
 import { discover, listWorkspace, loadConfig, read, workspace } from './discovery.js';
 import { checkMcp } from './checks/mcp.js';
+import { applyFixes } from './fix.js';
 import { scanSecrets, checkIgnore, checkInstructions, checkSkill } from './checks/content.js';
 
 export { listWorkspace };
 export { initWorkspace, syncInstructions } from './sync.js';
 export { formatReport } from './formatters.js';
-export const version = '0.1.0';
+export const version = '0.2.0';
 
 export function checkWorkspace(dir, options = {}) {
   const rootDir = workspace(dir);
@@ -37,5 +38,9 @@ export function checkWorkspace(dir, options = {}) {
   if (index > 0) instructions.unshift(...instructions.splice(index, 1));
   checkInstructions(instructions, add);
   checkIgnore(files, add);
+  if (options.fix) {
+    const fixed = applyFixes(files, config, findings);
+    return { ...checkWorkspace(rootDir, { ...options, fix: false }), fixed };
+  }
   return { version, rootDir, summary, findings };
 }

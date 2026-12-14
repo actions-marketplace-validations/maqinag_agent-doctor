@@ -22,3 +22,26 @@ jobs:
         env:
           npm_config_script_shell: ${{ runner.os == 'Windows' && 'C:\Program Files\Git\bin\bash.exe' || '/bin/bash' }}
       - run: npm run self-check
+
+  action:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        id: doctor
+        with:
+          sarif-file: agent-doctor.sarif
+      - name: Verify outputs
+        shell: bash
+        env:
+          ERRORS: ${{ steps.doctor.outputs.errors }}
+          WARNINGS: ${{ steps.doctor.outputs.warnings }}
+          SARIF: ${{ steps.doctor.outputs.sarif-file }}
+        run: |
+          test "$ERRORS" = 0
+          [[ "$WARNINGS" =~ ^[0-9]+$ ]]
+          test -s "$SARIF"
+          node -e "require('node:assert').equal(JSON.parse(require('node:fs').readFileSync(process.env.SARIF)).version, '2.1.0')"

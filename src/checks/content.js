@@ -3,8 +3,11 @@ import { glob, read, sensitive } from '../discovery.js';
 const token = /\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[\w-]{35}|xox[baprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|[Bb]earer[ \t]+[\w.+/=-]{16,})/g;
 const placeholder = /^(?:sk-(?:ant-)?|ghp_|github_pat_|AIza|xox[baprs]-|AKIA|Bearer\s+)(?:x+|YOUR_[\w-]+|REPLACE_ME[\w-]*|<[^>]+>)$/i;
 
-export function containsSecret(text) {
-  return text.match(token)?.some(value => !placeholder.test(value)) ?? false;
+// A destructive rewrite warrants a more conservative match than a diagnostic.
+const embeddedToken = new RegExp(token.source.replace(/^\\b/, ''), 'g');
+
+export function containsSecret(text, { embedded = false } = {}) {
+  return text.match(embedded ? embeddedToken : token)?.some(value => !placeholder.test(value)) ?? false;
 }
 
 export function scanSecrets(file, text, add) {
@@ -16,8 +19,12 @@ export function scanSecrets(file, text, add) {
   });
 }
 
+export const frontmatter = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m;
+export const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const managedHeader = /^<!-- Managed by agent-doctor from .+?\. Do not edit directly\. -->\r?\n\r?\n/;
+
 export function checkSkill(file, text, add) {
-  const header = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m.exec(text);
+  const header = frontmatter.exec(text);
   if (!header || header.index !== 0) {
     return add('AD006', 'error', file, 'Missing YAML frontmatter.', 1);
   }
@@ -34,7 +41,7 @@ export function checkSkill(file, text, add) {
   if (!name || !field('description')) {
     add('AD006', 'error', file, 'Frontmatter requires a name and description.', 1);
   }
-  if (name && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || name !== file.split('/').at(-2))) {
+  if (name && (!skillName.test(name) || name !== file.split('/').at(-2))) {
     add('AD006', 'warn', file, 'Use a kebab-case name matching the skill directory.', 1);
   }
 }
@@ -42,7 +49,7 @@ export function checkSkill(file, text, add) {
 export function checkInstructions(files, add) {
   if (files.length < 2) return;
   const normalize = text => text.replace(/\r\n/g, '\n')
-    .replace(/^<!-- Managed by agent-doctor from .+?\. Do not edit directly\. -->\n\n/, '').trim();
+    .replace(managedHeader, '').trim();
   const reference = normalize(files[0].text);
   for (const { file, text } of files) {
     const body = normalize(text);

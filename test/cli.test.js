@@ -12,7 +12,7 @@ function cli(status, ...args) {
 
 test('help, version and invalid usage', () => {
   for (const flag of ['--help', '-h']) assert.match(cli(0, flag), /Usage/);
-  for (const flag of ['--version', '-v']) assert.equal(cli(0, flag).trim(), '0.1.0');
+  for (const flag of ['--version', '-v']) assert.equal(cli(0, flag).trim(), '0.2.0');
   cli(2, 'unknown');
   cli(2, 'list', '--format', 'sarif');
   cli(2, 'check', '--stric');
@@ -30,7 +30,7 @@ test('check text, strict, JSON, SARIF and config selection', t => {
   const report = JSON.parse(cli(1, 'check', root, '--format', 'json'));
   assert.deepEqual(report.summary, { errors: 1, warnings: 1, info: 0 });
   assert.equal(report.rootDir, root);
-  assert.equal(report.version, '0.1.0');
+  assert.equal(report.version, '0.2.0');
   const sarif = JSON.parse(cli(1, 'check', root, '--format=sarif'));
   assert.equal(sarif.version, '2.1.0');
   assert.equal(sarif.runs[0].results[0].level, 'error');
@@ -57,4 +57,28 @@ test('init protects existing configuration unless forced', t => {
   assert.equal(JSON.parse(read('.agent-doctor.json')).sync.from, 'AGENTS.md');
   cli(2, 'init', root);
   cli(0, 'init', root, '--force');
+});
+
+test('check --fix reports edits and bases strict status on remaining findings', t => {
+  const skill = '.agents/skills/run-tests/SKILL.md';
+  const { root, read, write } = fixture(t, {
+    '.env': 'VALUE=local', 'AGENTS.md': 'new', 'GEMINI.md': 'manual',
+    'CLAUDE.md': '<!-- Managed by agent-doctor from AGENTS.md. Do not edit directly. -->\n\nold',
+    [skill]: '---\nname: wrong\ndescription: Test\n---\nBody',
+  });
+  const args = ['check', root, '--fix', '--strict'];
+  const report = JSON.parse(cli(1, ...args, '--format=json'));
+  assert.deepEqual(report.fixed.map(f => f.ruleId).sort(), ['AD005', 'AD006', 'AD007']);
+  assert.equal(read('GEMINI.md'), 'manual');
+  assert.match(read('CLAUDE.md'), /new$/);
+  assert.match(read(skill), /name: run-tests/);
+  assert.equal(read('.gitignore'), '.env\n');
+  write('GEMINI.md', 'new');
+  assert.match(cli(0, ...args), /Fixed: 0/);
+  const secret = 'ghp_' + 'a'.repeat(30);
+  write('CLAUDE.md', read('CLAUDE.md') + '\n' + secret);
+  const output = cli(1, ...args);
+  assert.match(output, /AD004/);
+  assert.doesNotMatch(output, new RegExp(secret));
+  assert.ok(read('CLAUDE.md').endsWith(secret));
 });

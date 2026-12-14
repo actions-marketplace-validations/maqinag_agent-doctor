@@ -1,4 +1,4 @@
-function sarif({ version, findings }) {
+function sarif({ version, findings, fixed }) {
   const driver = {
     name: 'agent-doctor',
     version,
@@ -19,7 +19,7 @@ function sarif({ version, findings }) {
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
-    runs: [{ tool: { driver }, results }],
+    runs: [{ tool: { driver }, results, ...(fixed && { properties: { fixed } }) }],
   };
 }
 
@@ -35,6 +35,10 @@ export function formatReport(report, format = 'text', { color = process.stdout.i
     groups.get(finding.file).push(finding);
   }
   const lines = [];
+  if (report.fixed) {
+    lines.push(`Fixed: ${report.fixed.length}`);
+    for (const { ruleId, file } of report.fixed) lines.push(`  ${ruleId}  ${file}`);
+  }
   for (const [file, entries] of groups) {
     lines.push(paint(1, file));
     for (const { severity, ruleId, message, line, suggestion } of entries) {

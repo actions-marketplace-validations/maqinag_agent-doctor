@@ -1,0 +1,50 @@
+name: Agent Doctor
+description: Audit AI coding agent instructions, MCP configurations and skills
+branding: { icon: 'shield', color: 'blue' }
+
+inputs:
+  path:
+    description: Directory to audit
+    default: '.'
+  strict:
+    description: Fail on warnings (true or false)
+    default: 'false'
+  format:
+    description: Console format (text, json or sarif)
+    default: 'text'
+  sarif-file:
+    description: Optional SARIF 2.1.0 output path relative to the checkout
+    default: ''
+  sync-check:
+    description: Also check instruction sync (true or false)
+    default: 'false'
+  node-version:
+    description: Node.js version for setup-node (20 or newer)
+    default: '22'
+
+outputs:
+  errors:
+    description: Number of audit errors
+    value: ${{ steps.audit.outputs.errors }}
+  warnings:
+    description: Number of audit warnings
+    value: ${{ steps.audit.outputs.warnings }}
+  sarif-file:
+    description: Generated SARIF path when requested
+    value: ${{ steps.audit.outputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+    - id: audit
+      shell: bash
+      env:
+        AUDIT_PATH: ${{ inputs.path }}
+        AUDIT_STRICT: ${{ inputs.strict }}
+        AUDIT_FORMAT: ${{ inputs.format }}
+        AUDIT_SARIF: ${{ inputs.sarif-file }}
+        AUDIT_SYNC: ${{ inputs.sync-check }}
+      run: node "$GITHUB_ACTION_PATH/src/action.js"

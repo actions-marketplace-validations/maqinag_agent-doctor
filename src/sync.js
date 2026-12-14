@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { configName, defaults, loadConfig, localPath, read, targets, workspace } from './discovery.js';
 
-function writablePath(root, file) {
+export function writablePath(root, file) {
   const dest = localPath(root, file);
   const stat = fs.statSync(dest, { throwIfNoEntry: false });
   if (stat && (!stat.isFile() || stat.nlink > 1)) {
@@ -20,6 +20,11 @@ export function initWorkspace(dir, { force = false } = {}) {
   return file;
 }
 
+export function managedContent(label, body) {
+  if (/[\r\n]|-->/.test(label)) throw new Error('Invalid source file name.');
+  return `<!-- Managed by agent-doctor from ${label}. Do not edit directly. -->\n\n` + body;
+}
+
 export function syncInstructions(dir, options = {}) {
   const root = workspace(dir);
   const config = loadConfig(root).sync;
@@ -31,8 +36,7 @@ export function syncInstructions(dir, options = {}) {
   }
   const source = localPath(root, from);
   const label = path.relative(root, source).split(path.sep).join('/');
-  if (/[\r\n]|-->/.test(label)) throw new Error('Invalid source file name.');
-  const content = `<!-- Managed by agent-doctor from ${label}. Do not edit directly. -->\n\n` + read(root, from);
+  const content = managedContent(label, read(root, from));
   const drift = [];
   for (const name of new Set(names)) {
     const file = targets[name];

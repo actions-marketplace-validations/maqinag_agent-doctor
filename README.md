@@ -10,7 +10,13 @@ Audit the AI coding agent files in a repository and keep instructions consistent
 
 ## Quick start
 
-From a source checkout, run `node bin/agent-doctor.mjs check .`. No install step is required. For the npm release, use either `npx agent-doctor check .` or a global installation.
+Run directly from GitHub without a global install.
+
+```sh
+npx github:maqinag/agent-doctor check .
+```
+
+From a source checkout, run `node bin/agent-doctor.mjs check .`. With a global npm installation, use the shorter commands below.
 
 ```sh
 npm install -g agent-doctor
@@ -32,7 +38,7 @@ agent-doctor sync . --targets claude,copilot --dry-run
 The directory defaults to the working directory. Paths supplied to `--config` and `--from` resolve inside the selected workspace.
 
 ```text
-agent-doctor check [dir] [--format text|json|sarif] [--strict] [--no-color] [--config path]
+agent-doctor check [dir] [--format text|json|sarif] [--strict] [--fix] [--no-color] [--config path]
 agent-doctor list [dir] [--format text|json] [--no-color]
 agent-doctor init [dir] [--force]
 agent-doctor sync [dir] [--from file] [--targets csv] [--dry-run] [--check] [--no-color]
@@ -41,6 +47,16 @@ agent-doctor --version | -v
 ```
 
 `check` exits with **1** on errors. Add `--strict` to fail on warnings too. `sync --check` exits with **1** on drift. Success returns **0** and usage or operational errors return **2**. Text output honors `NO_COLOR`. JSON reports contain `version`, `rootDir`, `summary` and `findings`.
+
+### Safe fixes
+
+Run `agent-doctor check . --fix` or call `checkWorkspace('.', { fix: true })`. Review the diff afterward. The audit runs again and the exit status reflects remaining findings. JSON includes a `fixed` list of rule IDs and affected paths.
+
+- **AD007** appends missing entries for detected local files to the root `.gitignore`, creating it if needed.
+- **AD005** refreshes existing configured targets with the agent-doctor managed header. Handwritten and missing targets are left alone.
+- **AD006** corrects or inserts a simple frontmatter `name` for a kebab-case skill directory. Supply missing descriptions and repair malformed or ambiguous frontmatter manually.
+
+Fix AD001–AD004 manually. The fixer skips detected secrets and never copies them from the instruction source.
 
 ### Sync safely
 
@@ -84,21 +100,36 @@ The built-in parsers cover common Codex TOML tables, simple YAML frontmatter and
 
 ## GitHub Actions
 
-For a checkout of this project, use the following steps. In another repository, replace the last step with `npx --yes agent-doctor@0.1.0 check . --strict` once that release is published.
+Run the composite Action on Ubuntu or Windows without an npm install. The example uploads SARIF to GitHub Code Scanning even when the audit fails. Enable Code Scanning and allow the workflow to write security events for that step.
 
 ```yaml
 name: Agent audit
 on: [push, pull_request]
+permissions:
+  contents: read
+  security-events: write
+  actions: read
 jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: maqinag/agent-doctor@v0.2.0
+        id: doctor
         with:
-          node-version: 22
-      - run: node bin/agent-doctor.mjs check . --strict
+          path: '.'
+          strict: 'true'
+          format: text
+          sarif-file: agent-doctor.sarif
+          sync-check: 'false'
+          node-version: '22'
+      - uses: github/codeql-action/upload-sarif@v3
+        if: ${{ !cancelled() && steps.doctor.outputs.sarif-file != '' }}
+        with:
+          sarif_file: ${{ steps.doctor.outputs.sarif-file }}
 ```
+
+Defaults are `path: '.'`, `format: text` (also `json` or `sarif`), Node.js 22, and both flags off. Set `strict` to fail on warnings or `sync-check` to also run `sync --check` against your configured source and targets. The `errors` and `warnings` outputs count audit findings. The optional `sarif-file` input writes a separate SARIF 2.1.0 file relative to the checkout and returns its path as an output. Omit that input and the upload step for console-only checks.
 
 ## JavaScript API
 

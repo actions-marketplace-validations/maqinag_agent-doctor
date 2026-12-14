@@ -4,7 +4,7 @@ import { checkWorkspace, formatReport, initWorkspace, listWorkspace, syncInstruc
 const help = `agent-doctor ${version} — audit and sync AI coding agent configurations
 
 Usage:
-  agent-doctor check [dir] [--format text|json|sarif] [--strict] [--config path] [--no-color]
+  agent-doctor check [dir] [--format text|json|sarif] [--strict] [--fix] [--config path] [--no-color]
   agent-doctor sync [dir] [--from file] [--targets csv] [--dry-run] [--check] [--no-color]
   agent-doctor list [dir] [--format text|json] [--no-color]
   agent-doctor init [dir] [--force]
@@ -18,7 +18,7 @@ Exit codes: 0 success, 1 findings or drift, 2 usage or operational error.`;
 const flag = { type: 'boolean' };
 const string = { type: 'string' };
 const commands = {
-  check: { format: string, strict: flag, config: string, 'no-color': flag },
+  check: { format: string, strict: flag, fix: flag, config: string, 'no-color': flag },
   sync: { from: string, targets: string, 'dry-run': flag, check: flag, 'no-color': flag },
   list: { format: string, 'no-color': flag },
   init: { force: flag },
@@ -43,6 +43,7 @@ export function runCli(args) {
     const [dir = '.'] = positionals;
     const format = values.format ?? 'text';
     if (command === 'check') {
+      if (!['text', 'json', 'sarif'].includes(format)) throw new Error('Expected text, json or sarif.');
       const report = checkWorkspace(dir, values);
       console.log(formatReport(report, format, { color: !values['no-color'] && process.stdout.isTTY }));
       return report.summary.errors || (values.strict && report.summary.warnings) ? 1 : 0;

@@ -91,6 +91,7 @@ export function discover(rootDir, config) {
     return fs.readdirSync(localPath(rootDir, folder), { withFileTypes: true });
   }
   const instructions = ['AGENTS.md', ...Object.values(targets)];
+  if (!instructions.includes(config.sync.from)) instructions.push(config.sync.from);
   for (const entry of children('.cursor/rules')) {
     if (entry.isFile() && entry.name.endsWith('.mdc')) instructions.push(`.cursor/rules/${entry.name}`);
   }
@@ -102,7 +103,7 @@ export function discover(rootDir, config) {
   }
   return {
     rootDir,
-    instructions: instructions.filter(exists).sort(),
+    instructions: [...new Set(instructions)].filter(exists).sort(),
     mcp: ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.codex/config.toml'].filter(exists),
     skills: skills.filter(exists).sort(),
     local: [configName, '.gitignore', ...sensitive].filter(exists),
