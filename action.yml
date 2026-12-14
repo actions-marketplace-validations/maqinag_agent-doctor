@@ -1,4 +1,4 @@
-name: Agent Doctor
+name: Agent Doctor Audit
 description: Audit AI coding agent instructions, MCP configurations and skills
 branding: { icon: 'shield', color: 'blue' }
 
