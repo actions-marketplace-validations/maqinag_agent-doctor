@@ -43,6 +43,9 @@ agent-doctor check [dir] [--format text|json|sarif] [--strict] [--fix] [--no-col
 agent-doctor backup list [dir]
 agent-doctor rollback [dir] --latest
 agent-doctor list [dir] [--format text|json] [--no-color]
+agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict]
+agent-doctor list --global [--home dir] [--format text|json]
+agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]
 agent-doctor init [dir] [--force]
 agent-doctor sync [dir] [--from file] [--targets csv] [--force] [--dry-run] [--diff] [--check] [--no-color]
 agent-doctor --help | -h
@@ -50,6 +53,14 @@ agent-doctor --version | -v
 ```
 
 `check` exits with **1** on errors. Add `--strict` to fail on warnings too. `sync --check` exits with **1** on drift. Success returns **0** and usage or operational errors return **2**. Text output honors `NO_COLOR`. JSON reports contain `version`, `rootDir`, `summary` and `findings`.
+
+### Audit user configurations
+
+Run `agent-doctor list --global` to see the files and `agent-doctor check --global` to audit them. Both default to your home directory. Use `--home ./sample-home` with either command to inspect a separate directory.
+
+Global discovery includes `.codex/config.toml`, `.cursor/mcp.json` and `skills/*/SKILL.md` under `.agents`, `.claude` and `.codex`. It includes `.claude/settings.json`, `.claude.json` and `.gemini/settings.json` only when they contain a top-level `mcpServers` or `servers` key.
+
+Global checks run AD001–AD004 and AD006. They skip instruction drift, Git ignore checks and machine-specific paths (AD005, AD007, AD008). Global mode is read-only. Combining `--global` and `--fix` exits with **2**.
 
 ### Safe fixes
 
@@ -59,7 +70,7 @@ Run `agent-doctor check . --fix` or call `checkWorkspace('.', { fix: true })`. R
 - **AD005** refreshes existing configured targets with a managed header matching the configured source. Handwritten and missing targets are left alone.
 - **AD006** corrects or inserts a simple frontmatter `name` for a kebab-case skill directory. Supply missing descriptions and repair malformed or ambiguous frontmatter manually.
 
-Fix AD001–AD004 manually. The fixer skips detected secrets and never copies them from the instruction source.
+Fix AD001–AD004 and AD008 manually. The fixer skips detected secrets and never copies them from the instruction source.
 
 ### Sync safely
 
@@ -111,12 +122,17 @@ Each changed batch saves original bytes and records missing files under `~/.agen
 | AD005 | Warning | Empty or inconsistent instruction copies, ignoring managed headers and line endings |
 | AD006 | Error / warning | Missing skill frontmatter, name or description, or a name that differs from the kebab-case directory |
 | AD007 | Warning | Unignored `.env`, `.claude/settings.local.json` or `.codex/auth.json` |
+| AD008 | Warning | User-home paths in project MCP `command`, `args`, `cwd` or `env` values |
 
-Discovery includes the source `AGENTS.md`, the five destinations and `.cursor/rules/*.mdc`. MCP checks cover `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`. Skill checks cover `skills/*/SKILL.md` under `.agents`, `.claude` and `.codex`.
+For AD008, replace paths under `C:\Users\name`, `/Users/name` or `/home/name` with workspace-relative paths, executables on PATH or variables such as `${HOME}` where supported. To allow local paths, set `"ignoreRules": ["AD008"]` in `.agent-doctor.json`.
+
+Project discovery includes the source `AGENTS.md`, the five destinations and `.cursor/rules/*.mdc`. MCP checks cover `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`. Skill checks cover `skills/*/SKILL.md` under `.agents`, `.claude` and `.codex`.
 
 The built-in parsers cover common Codex TOML tables, simple YAML frontmatter and common root `.gitignore` patterns. Advanced syntax may be misclassified. Secret matching is heuristic and limited to discovered instructions, MCP files and skills. Review matches and rotate exposed credentials. Ignoring a file does not remove it from Git history.
 
 ## GitHub Actions
+
+Run `agent-doctor init-ci .` to create `.github/workflows/agent-doctor.yml` for pushes and pull requests. Add `--strict` to fail on warnings, `--sync-check` to check instruction drift or `--sarif` to upload results. Replacing an existing workflow requires `--force`.
 
 Run the composite Action on Ubuntu or Windows without an npm install. The example uploads SARIF to GitHub Code Scanning even when the audit fails. Enable Code Scanning and allow the workflow to write security events for that step.
 
@@ -132,7 +148,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: maqinag/agent-doctor@v0.2.0
+      - uses: maqinag/agent-doctor@v0.3.0
         id: doctor
         with:
           path: '.'
@@ -158,6 +174,8 @@ const report = checkWorkspace('.');
 console.log(formatReport(report, 'text'));
 console.log(syncInstructions('.', { targets: ['claude'], dryRun: true }).drift);
 ```
+
+Use `checkGlobal({ homeDir })` or `checkWorkspace('.', { global: true, homeDir })` for a user audit. Pass the same options to `listWorkspace` for discovery. Omit `homeDir` to use the OS default. `initCiWorkflow('.', { sarif: true, strict: true, syncCheck: true, force: false })` returns the generated workflow path.
 
 All functions are synchronous. `listWorkspace(dir)` returns grouped paths. `initWorkspace(dir, { force: false })` returns the created config path.
 

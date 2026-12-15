@@ -24,7 +24,7 @@ test('AD001 rejects malformed configs, absent maps and incomplete entries', t =>
 
 test('AD001 accepts both JSON maps, nested TOML, arrays and inline tables', t => {
   const { root } = fixture(t, {
-    '.cursor/mcp.json': mcp({ command: process.execPath }),
+    '.cursor/mcp.json': mcp({ command: 'node' }),
     '.vscode/mcp.json': { servers: { ok: { command: 'node' } } },
     '.codex/config.toml': `model = "example"
 [mcp_servers."example.com"]
@@ -51,7 +51,8 @@ test('AD002 resolves a workspace executable and PATH including Windows extension
   process.env.PATH = path.join(root, 'tools');
   for (const command of ['./tools/demo', 'demo', process.execPath]) {
     write('.mcp.json', mcp({ command }));
-    assert.deepEqual(ids(root), []);
+    // Node itself may be installed under the user's home directory.
+    assert.deepEqual(ids(root).filter(id => id !== 'AD008'), []);
   }
   write('.mcp.json', mcp({ command: 'missing-ad-492' }));
   assert.deepEqual(ids(root), ['AD002']);
@@ -144,4 +145,30 @@ test('local config filters rules and discovery paths', t => {
   });
   assert.deepEqual(listWorkspace(root).skills, []);
   assert.deepEqual(ids(root), []);
+});
+
+test('AD008 detects per-user paths across project formats without printing values', t => {
+  const { root, write } = fixture(t, {
+    '.mcp.json': mcp({ command: 'C:\\Users\\private-name\\bin\\demo.exe' }),
+    '.cursor/mcp.json': mcp({ command: 'node', args: ['/Users/private-name/main.js'] }),
+    '.vscode/mcp.json': { servers: { demo: { command: 'node', cwd: '/home/private-name/demo' } } },
+    '.codex/config.toml': "[mcp_servers.demo]\ncommand = 'node'\nenv = { DIR = 'D:/Users/private-name/data' }",
+  });
+  const warnings = checkWorkspace(root).findings.filter(f => f.ruleId === 'AD008');
+  assert.equal(warnings.length, 4);
+  for (const warning of warnings) {
+    assert.equal(warning.severity, 'warn');
+    assert.match(warning.suggestion, /\$\{HOME\}/);
+    assert.doesNotMatch(warning.message, /private-name/);
+  }
+  write('.agent-doctor.json', { ignoreRules: ['AD008'] });
+  assert.ok(!ids(root).includes('AD008'));
+});
+
+test('AD008 permits portable paths, system paths and normal commands', t => {
+  const { root } = fixture(t, { '.mcp.json': mcp({
+    command: 'node', args: ['tools/run.js', '${HOME}/bin', './home/user', '/usr/bin/node'],
+    cwd: '../demo', env: { DIR: 'C:/Program Files/tools' }, headers: { sample: '/home/user/demo' },
+  }) });
+  assert.ok(!ids(root).includes('AD008'));
 });

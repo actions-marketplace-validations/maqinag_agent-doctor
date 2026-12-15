@@ -1,5 +1,5 @@
-import { createRequire } from 'node:module';
-import { discover, listWorkspace, loadConfig, read, workspace } from './discovery.js';
+import { listWorkspace, read, resolveAudit } from './discovery.js';
+import { version } from './version.js';
 import { checkMcp } from './checks/mcp.js';
 import { applyFixes } from './fix.js';
 import { scanSecrets, checkIgnore, checkInstructions, checkSkill } from './checks/content.js';
@@ -8,12 +8,17 @@ export { listWorkspace };
 export { listBackups, rollbackLatest } from './backup.js';
 export { initWorkspace, syncInstructions } from './sync.js';
 export { formatReport } from './formatters.js';
-export const { version } = createRequire(import.meta.url)('../package.json');
+export { version };
+export { initCiWorkflow } from './ci.js';
+
+export function checkGlobal(options = {}) {
+  return checkWorkspace(undefined, { ...options, global: true });
+}
 
 export function checkWorkspace(dir, options = {}) {
-  const rootDir = workspace(dir);
-  const config = loadConfig(rootDir, options.config);
-  const files = discover(rootDir, config);
+  if (options.global && options.fix) throw new Error('--fix cannot be used with --global. Global audits are read-only.');
+  const { files, config } = resolveAudit(dir, options);
+  const { rootDir } = files;
   const findings = [];
   const summary = { errors: 0, warnings: 0, info: 0 };
   function add(ruleId, severity, file, message, line, suggestion) {
@@ -33,8 +38,9 @@ export function checkWorkspace(dir, options = {}) {
     scanSecrets(file, text, add);
     return { file, text };
   }
-  for (const file of files.mcp) checkMcp(file, load(file).text, rootDir, env, add);
+  for (const file of files.mcp) checkMcp(file, load(file).text, rootDir, env, add, options);
   for (const file of files.skills) checkSkill(file, load(file).text, add);
+  if (options.global) return { version, rootDir, summary, findings };
   const instructions = files.instructions.map(load);
   const index = instructions.findIndex(item => item.file === config.sync.from);
   if (index > 0) instructions.unshift(...instructions.splice(index, 1));

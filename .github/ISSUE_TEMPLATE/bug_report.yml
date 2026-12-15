@@ -1,0 +1,34 @@
+name: Bug report
+description: Report an incorrect diagnostic, crash or unexpected CLI behavior
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: For vulnerabilities, follow SECURITY.md. Remove secrets and private paths from examples and logs.
+  - type: input
+    id: environment
+    attributes:
+      label: Agent Doctor version, Node.js version and OS
+      placeholder: agent-doctor 0.3.0, Node 22, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Include the exact command and a minimal example with synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the exit code and sanitized output.
+    validations:
+      required: true

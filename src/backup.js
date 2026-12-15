@@ -23,7 +23,7 @@ export function snapshot(root, file) {
 }
 
 function store(root) {
-  const home = fs.realpathSync(os.homedir());
+  const home = fs.realpathSync(process.env.AGENT_DOCTOR_HOME || os.homedir());
   const directory = localPath(home, '.agent-doctor/backups/' + hash(root));
   const relative = path.relative(root, directory);
   if (!path.isAbsolute(relative) && !/^\.\.(?:[\\/]|$)/.test(relative)) {

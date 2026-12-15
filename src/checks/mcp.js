@@ -36,7 +36,20 @@ function* references(value) {
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const string = value => typeof value === 'string' && value.trim();
 
-export function checkMcp(file, text, root, env, add) {
+const homePath = /^(?:[a-z]:[\\/]users[\\/]|\/(?:Users|home)\/)[^\\/]+/i;
+
+function checkPaths(server, label, file, add) {
+  for (const field of ['command', 'args', 'cwd', 'env']) {
+    const value = server[field];
+    const paths = object(value) || Array.isArray(value) ? Object.values(value) : [value];
+    if (paths.some(p => typeof p === 'string' && homePath.test(p))) {
+      add('AD008', 'warn', file, `${label} uses a machine-specific absolute path in ${field}.`, undefined,
+        'Use a workspace-relative path, a command on PATH or an environment variable such as ${HOME}.');
+    }
+  }
+}
+
+export function checkMcp(file, text, root, env, add, { global = false } = {}) {
   let data;
   const toml = file.endsWith('.toml');
   try {
@@ -48,6 +61,7 @@ export function checkMcp(file, text, root, env, add) {
   if (!object(servers)) return add('AD001', 'error', file, 'Missing or invalid MCP server map.');
   for (const [index, server] of Object.values(servers).entries()) {
     const label = `Server #${index + 1}`;
+    if (!global && object(server)) checkPaths(server, label, file, add);
     if (!object(server) || !(string(server.command) || string(server.url))) {
       add('AD001', 'error', file, `${label} requires a command or URL.`);
       continue;

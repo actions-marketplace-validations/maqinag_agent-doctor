@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a diagnostic rule, agent integration or CLI improvement
+title: "[Feature] "
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Request type
+      options:
+        - New diagnostic rule
+        - Agent or tool support
+        - CLI or API improvement
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Identify the tool, file format and affected workflow.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed behavior
+      description: For rules, include the severity and examples that should pass and fail. Use synthetic data only.
+    validations:
+      required: true

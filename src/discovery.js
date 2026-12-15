@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export const configName = '.agent-doctor.json';
@@ -76,12 +77,28 @@ export function glob(pattern) {
   return new RegExp(`^${source}(?:/|$)`);
 }
 
-export function listWorkspace(dir, options = {}) {
-  const root = workspace(dir);
-  return discover(root, loadConfig(root, options.config));
+export function resolveAudit(dir, options) {
+  const rootDir = workspace(options.global ? options.homeDir ?? os.homedir() : dir);
+  const config = loadConfig(rootDir, options.config);
+  return { config, files: discover(rootDir, config, options.global) };
 }
 
-export function discover(rootDir, config) {
+export function listWorkspace(dir, options = {}) {
+  return resolveAudit(dir, options).files;
+}
+
+function hasServerMap(root, file) {
+  const text = read(root, file);
+  try {
+    const data = JSON.parse(text);
+    return data != null && (Object.hasOwn(data, 'mcpServers') || Object.hasOwn(data, 'servers'));
+  } catch {
+    // Let AD001 diagnose broken settings only when an MCP key is present.
+    return /"(?:mcpServers|servers)"\s*:/.test(text);
+  }
+}
+
+export function discover(rootDir, config, global = false) {
   const ignored = config.ignorePaths.map(glob);
   const visible = file => !ignored.some(re => re.test(file));
   const exists = file => visible(file) &&
@@ -90,22 +107,29 @@ export function discover(rootDir, config) {
     if (!visible(folder) || !fs.existsSync(localPath(rootDir, folder))) return [];
     return fs.readdirSync(localPath(rootDir, folder), { withFileTypes: true });
   }
-  const instructions = ['AGENTS.md', ...Object.values(targets)];
-  if (!instructions.includes(config.sync.from)) instructions.push(config.sync.from);
-  for (const entry of children('.cursor/rules')) {
-    if (entry.isFile() && entry.name.endsWith('.mdc')) instructions.push(`.cursor/rules/${entry.name}`);
-  }
   const skills = [];
   for (const folder of ['.agents/skills', '.claude/skills', '.codex/skills']) {
     for (const entry of children(folder)) {
       if (entry.isDirectory()) skills.push(`${folder}/${entry.name}/SKILL.md`);
     }
   }
+  const skillFiles = skills.filter(exists).sort();
+  if (global) {
+    const mcp = ['.codex/config.toml', '.cursor/mcp.json'].filter(exists);
+    for (const file of ['.claude/settings.json', '.claude.json', '.gemini/settings.json']) {
+      if (exists(file) && hasServerMap(rootDir, file)) mcp.push(file);
+    }
+    return { rootDir, instructions: [], mcp, skills: skillFiles, local: [] };
+  }
+  const instructions = ['AGENTS.md', ...Object.values(targets), config.sync.from];
+  for (const entry of children('.cursor/rules')) {
+    if (entry.isFile() && entry.name.endsWith('.mdc')) instructions.push(`.cursor/rules/${entry.name}`);
+  }
   return {
     rootDir,
     instructions: [...new Set(instructions)].filter(exists).sort(),
     mcp: ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.codex/config.toml'].filter(exists),
-    skills: skills.filter(exists).sort(),
+    skills: skillFiles,
     local: [configName, '.gitignore', ...sensitive].filter(exists),
   };
 }
