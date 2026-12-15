@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { glob, localPath, read, targets } from './discovery.js';
 import { containsSecret, frontmatter, skillName } from './checks/content.js';
+import { renderSection, sharedSection, validSectionSource } from './section.js';
 import { managedBy, managedContent } from './sync.js';
 import { saveChanges, writablePath } from './backup.js';
 
@@ -55,11 +56,20 @@ export function applyFixes(files, config, findings) {
     const before = raw.replace(/^\uFEFF/, '');
     let after;
     if (ruleId === 'AD005') {
-      if (!managedBy(raw, label) || file === label || !files.instructions.includes(from)
+      const section = sharedSection(before);
+      if (section) {
+        if (section.invalid || section.from !== label) continue;
+      } else if (config.sync.mode === 'section' || !managedBy(raw, label)) continue;
+      if (file === label || !files.instructions.includes(from)
           || !selected.some(key => targets[key] === file)) continue;
       const source = read(root, from);
       if (!source.trim() || unsafe(source) || files.mcp.includes(label) || files.local.includes(label)) continue;
-      after = managedContent(label, source);
+      if (section) {
+        if (!validSectionSource(label, source)) continue;
+        after = renderSection(before, section, label, source);
+      } else {
+        after = managedContent(label, source);
+      }
     } else {
       after = renameSkill(file, before);
     }

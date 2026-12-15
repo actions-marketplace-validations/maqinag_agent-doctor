@@ -1,5 +1,6 @@
 import { listWorkspace, read, resolveAudit } from './discovery.js';
 import { version } from './version.js';
+import { checkConflicts } from './checks/conflicts.js';
 import { checkMcp } from './checks/mcp.js';
 import { applyFixes } from './fix.js';
 import { scanSecrets, checkIgnore, checkInstructions, checkSkill } from './checks/content.js';
@@ -21,9 +22,9 @@ export function checkWorkspace(dir, options = {}) {
   const { rootDir } = files;
   const findings = [];
   const summary = { errors: 0, warnings: 0, info: 0 };
-  function add(ruleId, severity, file, message, line, suggestion) {
+  function add(ruleId, severity, file, message, line, suggestion, related) {
     if (config.ignoreRules.includes(ruleId)) return;
-    findings.push({ ruleId, severity, file, message, ...(line && { line }), ...(suggestion && { suggestion }) });
+    findings.push({ ruleId, severity, file, message, ...(line && { line }), ...(suggestion && { suggestion }), ...(related && { related }) });
     summary[{ error: 'errors', warn: 'warnings', info: 'info' }[severity]]++;
   }
 
@@ -44,7 +45,8 @@ export function checkWorkspace(dir, options = {}) {
   const instructions = files.instructions.map(load);
   const index = instructions.findIndex(item => item.file === config.sync.from);
   if (index > 0) instructions.unshift(...instructions.splice(index, 1));
-  checkInstructions(instructions, add);
+  checkInstructions(instructions, add, config.sync.from);
+  if (options.nested) checkConflicts(instructions, add);
   checkIgnore(files, add);
   if (options.fix) {
     const fixed = applyFixes(files, config, findings);

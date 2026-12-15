@@ -4,30 +4,32 @@ import { listBackups, rollbackLatest, checkWorkspace, formatReport, initCiWorkfl
 const help = `agent-doctor ${version} — audit and sync AI coding agent configurations
 
 Usage:
-  agent-doctor check [dir] [--format text|json|sarif] [--strict] [--fix] [--config path] [--no-color]
+  agent-doctor check [dir] [--nested] [--format text|json|sarif] [--strict] [--fix] [--config path] [--no-color]
   agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict] [--no-color]
-  agent-doctor sync [dir] [--from file] [--targets csv] [--force] [--dry-run] [--diff] [--check] [--no-color]
+  agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--no-color]
   agent-doctor backup list [dir]
   agent-doctor rollback [dir] --latest
-  agent-doctor list [dir] [--format text|json] [--no-color]
+  agent-doctor list [dir] [--nested] [--format text|json] [--no-color]
   agent-doctor list --global [--home dir] [--format text|json] [--no-color]
   agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]
   agent-doctor init [dir] [--force]
   agent-doctor --help, -h
   agent-doctor --version, -v
 
-Sync backs up changes. Unmanaged or different-source targets require --force. Preview files with --dry-run, view changes with --diff or detect drift with --check.
+Sync defaults to full replacement. Use --mode section to preserve local text outside the shared block.
+Use --nested with project check/list to discover AGENTS.md in subdirectories. Check also flags conflicting rules (AD009).
+Preview files with --dry-run, view changes with --diff or detect drift with --check.
 Targets: claude,cursor,copilot,gemini,windsurf. Default source: AGENTS.md.
 Exit codes: 0 success, 1 findings or drift, 2 usage or operational error.`;
 
 const flag = { type: 'boolean' };
 const string = { type: 'string' };
 const commands = {
-  check: { global: flag, home: string, format: string, strict: flag, fix: flag, config: string, 'no-color': flag },
+  check: { nested: flag, global: flag, home: string, format: string, strict: flag, fix: flag, config: string, 'no-color': flag },
   backup: {},
   rollback: { latest: flag },
-  sync: { force: flag, from: string, targets: string, 'dry-run': flag, diff: flag, check: flag, 'no-color': flag },
-  list: { global: flag, home: string, format: string, 'no-color': flag },
+  sync: { mode: string, force: flag, from: string, targets: string, 'dry-run': flag, diff: flag, check: flag, 'no-color': flag },
+  list: { nested: flag, global: flag, home: string, format: string, 'no-color': flag },
   'init-ci': { force: flag, sarif: flag, strict: flag, 'sync-check': flag },
   init: { force: flag },
 };
@@ -69,7 +71,7 @@ export function runCli(args) {
       if (!values.latest) throw new Error('Specify --latest to restore the last available backup.');
       console.log('Restored:', rollbackLatest(dir));
     } else if (command === 'list') {
-      const files = listWorkspace(dir, { global: values.global, homeDir: values.home });
+      const files = listWorkspace(dir, { nested: values.nested, global: values.global, homeDir: values.home });
       if (format === 'json') console.log(JSON.stringify(files, null, 2));
       else if (format === 'text') {
         for (const [key, paths] of Object.entries(files)) {

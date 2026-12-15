@@ -1,3 +1,10 @@
+function physicalLocation({ file, line }) {
+  return {
+    artifactLocation: { uri: file.split('/').map(encodeURIComponent).join('/') },
+    region: { startLine: line ?? 1 },
+  };
+}
+
 function sarif({ version, findings, fixed }) {
   const driver = {
     name: 'agent-doctor',
@@ -5,16 +12,12 @@ function sarif({ version, findings, fixed }) {
     informationUri: 'https://github.com/maqinag/agent-doctor',
     rules: [...new Set(findings.map(f => f.ruleId))].map(id => ({ id })),
   };
-  const results = findings.map(({ ruleId, severity, file, line, message, suggestion }) => ({
+  const results = findings.map(({ ruleId, severity, file, line, message, suggestion, related }) => ({
     ruleId,
     level: { error: 'error', warn: 'warning', info: 'note' }[severity],
     message: { text: [message, suggestion].filter(Boolean).join(' ') },
-    locations: [{
-      physicalLocation: {
-        artifactLocation: { uri: file.split('/').map(encodeURIComponent).join('/') },
-        region: { startLine: line ?? 1 },
-      },
-    }],
+    locations: [{ physicalLocation: physicalLocation({ file, line }) }],
+    ...(related && { relatedLocations: [{ id: 1, physicalLocation: physicalLocation(related) }] }),
   }));
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',

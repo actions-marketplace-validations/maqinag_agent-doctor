@@ -1,3 +1,5 @@
+import { renderSection, sharedSection } from './section.js';
+import { managedHeader } from './checks/content.js';
 import { previewDiff } from './diff.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +35,10 @@ export function syncInstructions(dir, options = {}) {
   }
   const source = localPath(root, from);
   const label = path.relative(root, source).split(path.sep).join('/');
-  const content = managedContent(label, read(root, from));
+  const mode = options.mode ?? config.mode ?? 'full';
+  if (!['full', 'section'].includes(mode)) throw new Error('Invalid sync mode. Choose full or section.');
+  const body = read(root, from);
+  const full = managedContent(label, body);
   const changes = [];
   const protectedFiles = [];
   const drift = [];
@@ -44,8 +49,24 @@ export function syncInstructions(dir, options = {}) {
     if (path.relative(source, dest) === '') throw new Error('Source cannot also be a target.');
     const bytes = snapshot(root, file);
     const before = bytes?.toString('utf8') ?? '';
+    const plain = before.replace(/^\uFEFF/, '');
+    const section = sharedSection(plain);
+    let content = full;
+    if (mode === 'section') {
+      if (section?.invalid || /[\uFFFD\0]/.test(before + body)) {
+        throw new Error(file + ': invalid shared markers or non-text content.');
+      }
+      const whole = managedHeader.test(plain);
+      if (whole && plain.replace(/\r\n/g, '\n') !== full.replace(/\r\n/g, '\n')) {
+        throw new Error(file + ': review the existing full-file header before migrating to section mode.');
+      }
+      const bom = before.startsWith('\uFEFF') ? '\uFEFF' : '';
+      content = bom + renderSection(whole ? '' : plain, section, label, body);
+      if (section && section.from !== label) protectedFiles.push(file);
+    } else if (bytes !== null && (section || !managedBy(before, label))) {
+      protectedFiles.push(file);
+    }
     if (before === content) continue;
-    if (bytes !== null && !managedBy(before, label)) protectedFiles.push(file);
     changes.push({ file, before: bytes, after: Buffer.from(content) });
     drift.push(file);
     if (options.diff) diffs[file] = previewDiff(before, content);

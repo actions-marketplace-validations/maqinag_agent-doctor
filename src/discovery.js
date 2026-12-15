@@ -59,6 +59,9 @@ export function loadConfig(root, config) {
   if (!object(data) || (data.sync !== undefined && !object(data.sync))) {
     throw new Error('Expected configuration and sync to be objects.');
   }
+  if (data.sync?.mode !== undefined && !['full', 'section'].includes(data.sync.mode)) {
+    throw new Error('Invalid sync.mode. Choose full or section.');
+  }
   const merged = { ...defaults, ...data, sync: { ...defaults.sync, ...data.sync } };
   if (![merged.ignoreRules, merged.ignorePaths, merged.sync.targets].every(strings)
       || typeof merged.sync.from !== 'string' || !merged.sync.from) {
@@ -78,9 +81,10 @@ export function glob(pattern) {
 }
 
 export function resolveAudit(dir, options) {
+  if (options.global && options.nested) throw new Error('--nested cannot be used with --global.');
   const rootDir = workspace(options.global ? options.homeDir ?? os.homedir() : dir);
   const config = loadConfig(rootDir, options.config);
-  return { config, files: discover(rootDir, config, options.global) };
+  return { config, files: discover(rootDir, config, options.global, options.nested) };
 }
 
 export function listWorkspace(dir, options = {}) {
@@ -98,7 +102,27 @@ function hasServerMap(root, file) {
   }
 }
 
-export function discover(rootDir, config, global = false) {
+const skipFolders = new Set(['.git', '.hg', '.svn', 'node_modules', '.venv', '__pycache__']);
+
+function nestedInstructions(root, visible) {
+  const found = [];
+  const pending = [''];
+  while (pending.length) {
+    const folder = pending.pop();
+    const dir = folder ? localPath(root, folder) : root;
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    if (folder && entries.some(entry => entry.name === '.git')) continue;
+    for (const entry of entries) {
+      const file = folder ? folder + '/' + entry.name : entry.name;
+      if (entry.isSymbolicLink() || !visible(file)) continue;
+      if (entry.isDirectory() && !skipFolders.has(entry.name) && visible(file + '/')) pending.push(file);
+      if (folder && entry.isFile() && entry.name === 'AGENTS.md') found.push(file);
+    }
+  }
+  return found;
+}
+
+export function discover(rootDir, config, global = false, nested = false) {
   const ignored = config.ignorePaths.map(glob);
   const visible = file => !ignored.some(re => re.test(file));
   const exists = file => visible(file) &&
@@ -122,6 +146,7 @@ export function discover(rootDir, config, global = false) {
     return { rootDir, instructions: [], mcp, skills: skillFiles, local: [] };
   }
   const instructions = ['AGENTS.md', ...Object.values(targets), config.sync.from];
+  if (nested) instructions.push(...nestedInstructions(rootDir, visible));
   for (const entry of children('.cursor/rules')) {
     if (entry.isFile() && entry.name.endsWith('.mdc')) instructions.push(`.cursor/rules/${entry.name}`);
   }

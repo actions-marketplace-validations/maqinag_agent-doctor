@@ -39,15 +39,15 @@ agent-doctor sync . --targets claude,copilot --diff
 The directory defaults to the working directory. Paths supplied to `--config` and `--from` resolve inside the selected workspace.
 
 ```text
-agent-doctor check [dir] [--format text|json|sarif] [--strict] [--fix] [--no-color] [--config path]
+agent-doctor check [dir] [--nested] [--format text|json|sarif] [--strict] [--fix] [--no-color] [--config path]
 agent-doctor backup list [dir]
 agent-doctor rollback [dir] --latest
-agent-doctor list [dir] [--format text|json] [--no-color]
+agent-doctor list [dir] [--nested] [--format text|json] [--no-color]
 agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict]
 agent-doctor list --global [--home dir] [--format text|json]
 agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]
 agent-doctor init [dir] [--force]
-agent-doctor sync [dir] [--from file] [--targets csv] [--force] [--dry-run] [--diff] [--check] [--no-color]
+agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--no-color]
 agent-doctor --help | -h
 agent-doctor --version | -v
 ```
@@ -60,7 +60,7 @@ Run `agent-doctor list --global` to see the files and `agent-doctor check --glob
 
 Global discovery includes `.codex/config.toml`, `.cursor/mcp.json` and `skills/*/SKILL.md` under `.agents`, `.claude` and `.codex`. It includes `.claude/settings.json`, `.claude.json` and `.gemini/settings.json` only when they contain a top-level `mcpServers` or `servers` key.
 
-Global checks run AD001–AD004 and AD006. They skip instruction drift, Git ignore checks and machine-specific paths (AD005, AD007, AD008). Global mode is read-only. Combining `--global` and `--fix` exits with **2**.
+Global checks run AD001–AD004 and AD006. They skip instruction drift, Git ignore checks and machine-specific paths (AD005, AD007, AD008, AD009). Global mode is read-only. Combining `--global` and `--fix` exits with **2**.
 
 ### Safe fixes
 
@@ -70,11 +70,11 @@ Run `agent-doctor check . --fix` or call `checkWorkspace('.', { fix: true })`. R
 - **AD005** refreshes existing configured targets with a managed header matching the configured source. Handwritten and missing targets are left alone.
 - **AD006** corrects or inserts a simple frontmatter `name` for a kebab-case skill directory. Supply missing descriptions and repair malformed or ambiguous frontmatter manually.
 
-Fix AD001–AD004 and AD008 manually. The fixer skips detected secrets and never copies them from the instruction source.
+Fix AD001–AD004, AD008 and AD009 manually. The fixer skips detected secrets and never copies them from the instruction source.
 
 ### Sync safely
 
-Create and review `AGENTS.md` first. **Sync replaces the entire contents of each selected target** with a managed comment and a copy of the source. `--dry-run` lists affected paths. `--diff` shows removed (`-`) and added (`+`) lines without writing files. Add `--check` to exit with code 1 on drift. Suspected credentials suppress the affected preview, but detection is heuristic. Keep previews out of public logs. With no configuration or overrides, sync selects all five targets.
+Create and review `AGENTS.md` first. **By default, full sync replaces the entire contents of each selected target** with a managed comment and a copy of the source. `--dry-run` lists affected paths. `--diff` shows removed (`-`) and added (`+`) lines without writing files. Add `--check` to exit with code 1 on drift. Suspected credentials suppress the affected preview, but detection is heuristic. Keep previews out of public logs. With no configuration or overrides, sync selects all five targets.
 
 | Target | Destination |
 | --- | --- |
@@ -84,9 +84,22 @@ Create and review `AGENTS.md` first. **Sync replaces the entire contents of each
 | gemini | `GEMINI.md` |
 | windsurf | `.windsurfrules` |
 
+### Shared sections and nested instructions
+
+```sh
+agent-doctor sync . --targets claude --mode section --diff
+agent-doctor sync . --targets claude --mode section
+agent-doctor check . --nested
+agent-doctor list . --nested
+```
+
+Use `"sync": { "mode": "section", "targets": ["claude"] }` in `.agent-doctor.json` to persist this mode. The CLI overrides the configuration. In section mode, the first sync appends a shared block to handwritten text. Future syncs update only the block between standalone `<!-- agent-doctor:shared:start -->` and `<!-- agent-doctor:shared:end -->` lines. Leave the optional source comment intact. Matching full copies migrate automatically. Review edited full copies first. Duplicate, broken or fenced markers stop the batch. A different source requires `--force`. AD005 compares the shared content and can refresh an existing matching section. Preview, backup and rollback work as for full sync.
+
+Project `--nested` (API `nested: true`) scans subdirectories for `AGENTS.md`, respecting `ignorePaths` and skipping symlinks, nested Git repositories, VCS metadata, node_modules, .venv and __pycache__. Local scopes are checked for secrets and empty content independently. They do not become sync targets. Global Codex settings without MCP declarations no longer trigger AD001. Invalid TOML and invalid server definitions still do.
+
 ### Backups and recovery
 
-Sync checks every selected target before writing. New files and files managed from the same source are allowed. An existing file without the matching header (including an empty file) blocks the whole batch. Review the diff before explicitly replacing it.
+Full sync checks every selected target before writing. New files and files managed from the same source are allowed. An existing file without the matching header (including an empty file) blocks the whole batch. Review the diff before explicitly replacing it.
 
 ```sh
 agent-doctor sync . --targets claude --diff
@@ -123,6 +136,11 @@ Each changed batch saves original bytes and records missing files under `~/.agen
 | AD006 | Error / warning | Missing skill frontmatter, name or description, or a name that differs from the kebab-case directory |
 | AD007 | Warning | Unignored `.env`, `.claude/settings.local.json` or `.codex/auth.json` |
 | AD008 | Warning | User-home paths in project MCP `command`, `args`, `cwd` or `env` values |
+| AD009 | Warning | Potentially conflicting instructions in nested AGENTS.md files (requires `check --nested`) |
+
+Run `agent-doctor check . --nested` to compare each directive with the nearest ancestor that specifies the same action. For example, “Do not push without approval” in `AGENTS.md` and “Automatically push code” in `app/AGENTS.md` produce a warning with both locations. Review whether the local exception is intentional. `--fix` never resolves AD009. Use `--strict` to fail on warnings, or add `AD009` to `ignoreRules` to suppress them.
+
+AD009 matches common standalone Chinese and English instructions for Git push, Git commit and running tests. It checks prohibitions against explicit permission, requirements or automation, and approval requirements against automation. It skips sibling scopes, fenced code, quotes and HTML comments. Complex conditions, paraphrases and same-file conflicts are outside its scope. JSON includes the parent location in `related`, and SARIF uses `relatedLocations`.
 
 For AD008, replace paths under `C:\Users\name`, `/Users/name` or `/home/name` with workspace-relative paths, executables on PATH or variables such as `${HOME}` where supported. To allow local paths, set `"ignoreRules": ["AD008"]` in `.agent-doctor.json`.
 

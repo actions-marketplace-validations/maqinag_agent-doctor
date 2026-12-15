@@ -57,6 +57,8 @@ export function checkMcp(file, text, root, env, add, { global = false } = {}) {
   } catch {
     return add('AD001', 'error', file, toml ? 'Invalid TOML syntax.' : 'Invalid JSON syntax.');
   }
+  // Codex also uses this file for model and UI preferences.
+  if (global && toml && !['mcp_servers', 'mcpServers', 'servers'].some(key => Object.hasOwn(data, key))) return;
   const servers = data?.mcpServers ?? data?.servers ?? (toml && data.mcp_servers);
   if (!object(servers)) return add('AD001', 'error', file, 'Missing or invalid MCP server map.');
   for (const [index, server] of Object.values(servers).entries()) {

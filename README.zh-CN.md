@@ -27,11 +27,24 @@ agent-doctor sync . --targets claude,copilot --check
 
 `init` 创建 `.agent-doctor.json`，加 `--force` 可重置。`ignoreRules` 按规则编号过滤，`ignorePaths` 按相对路径过滤检查范围。`sync.from` 和 `sync.targets` 指定同步来源与目标，命令行的 `--from` 和 `--targets` 优先。
 
-**同步会覆盖目标文件的全部内容。** 默认读取 `AGENTS.md`，添加托管注释后写入 `CLAUDE.md`、`.cursorrules`、`.github/copilot-instructions.md`、`GEMINI.md` 和 `.windsurfrules`。`--dry-run` 仅列出受影响的文件，`--diff` 只读预览删除行（`-`）与新增行（`+`）。配合 `--check` 使用时，存在差异会返回退出码 1。检测到疑似凭据时会隐藏对应文件的差异。检测可能漏报，请避免将预览输出到公开日志。
+**默认的 full 模式会覆盖目标文件的全部内容。** 默认读取 `AGENTS.md`，添加托管注释后写入 `CLAUDE.md`、`.cursorrules`、`.github/copilot-instructions.md`、`GEMINI.md` 和 `.windsurfrules`。`--dry-run` 仅列出受影响的文件，`--diff` 只读预览删除行（`-`）与新增行（`+`）。配合 `--check` 使用时，存在差异会返回退出码 1。检测到疑似凭据时会隐藏对应文件的差异。检测可能漏报，请避免将预览输出到公开日志。
+
+### 公共规则分区与多层级检查
+
+```sh
+agent-doctor sync . --targets claude --mode section --diff
+agent-doctor sync . --targets claude --mode section
+agent-doctor check . --nested
+agent-doctor list . --nested
+```
+
+可在 `.agent-doctor.json` 中设置 `"sync": { "mode": "section", "targets": ["claude"] }`，命令行参数优先。首次同步会在手写内容后追加公共区。以后只更新独占一行的 `<!-- agent-doctor:shared:start -->` 与 `<!-- agent-doctor:shared:end -->` 之间的内容。自定义来源会附带来源注释，请保留。与源文件一致的旧版整文件副本可直接转换，已编辑的副本需先人工核对。标记残缺、重复或位于 Markdown 代码块中会中止整批操作。切换来源需要 `--force`。AD005 只比较公共区，自动修复仅更新来源匹配的已有分区。预览、备份和回滚继续可用。
+
+项目检查加 `--nested`（API 使用 `nested: true`）可发现子目录的 `AGENTS.md`。扫描遵循 `ignorePaths`，跳过符号链接、嵌套 Git 仓库、版本管理元数据、node_modules、.venv 和 __pycache__。子目录规则各自检查凭据和空内容，不要求与根规则一致，也不自动成为同步目标。全局 Codex 配置未声明 MCP 时不再报 AD001，语法错误和无效 MCP 定义仍会报错。
 
 ### 备份和回滚
 
-同步前会检查所有目标。缺失的文件可以创建，托管来源一致的文件可以更新。已有文件缺少托管头、内容为空或来源不同时，整批同步会停止。先查看差异，确认可以覆盖后再单独执行带 `--force` 的命令。
+整文件同步前会检查所有目标。缺失的文件可以创建，托管来源一致的文件可以更新。已有文件缺少托管头、内容为空或来源不同时，整批同步会停止。先查看差异，确认可以覆盖后再单独执行带 `--force` 的命令。
 
 ```sh
 agent-doctor sync . --targets claude --diff
@@ -50,7 +63,7 @@ agent-doctor rollback . --latest
 
 全局模式检查 `.codex/config.toml`、`.cursor/mcp.json` 以及 `.agents`、`.claude`、`.codex` 下的 `skills/*/SKILL.md`。仅当顶层含有 `mcpServers` 或 `servers` 时，才纳入 `.claude/settings.json`、`.claude.json` 和 `.gemini/settings.json`。
 
-全局模式只运行 AD001 至 AD004 和 AD006，跳过 AD005、AD007、AD008。全局检查只读，与 `--fix` 同用时返回 2。JavaScript 可调用 `checkGlobal({ homeDir })` 或 `checkWorkspace('.', { global: true, homeDir })`。
+全局模式只运行 AD001 至 AD004 和 AD006，跳过 AD005、AD007、AD008、AD009。全局检查只读，与 `--fix` 同用时返回 2。JavaScript 可调用 `checkGlobal({ homeDir })` 或 `checkWorkspace('.', { global: true, homeDir })`。
 
 ## 检查规则
 
@@ -64,6 +77,11 @@ agent-doctor rollback . --latest
 | AD006 | 错误或警告 | 技能元数据缺失、名称格式或目录名不匹配 |
 | AD007 | 警告 | 本地敏感文件未被 `.gitignore` 覆盖 |
 | AD008 | 警告 | 项目 MCP 的 `command`、`args`、`cwd` 或 `env` 值使用了特定用户的主目录绝对路径 |
+| AD009 | 警告 | 上下级 AGENTS.md 指令可能冲突，仅在 `check --nested` 时启用 |
+
+运行 `agent-doctor check . --nested`，每条指令会与最近一层提到同一操作的上级规则比较。例如，根目录 `AGENTS.md` 写了“未经用户确认不得推送代码”，而 `app/AGENTS.md` 写了“完成开发后自动推送代码”，报告会标明两个文件及行号。请人工判断是否允许该目录例外。`--fix` 不会处理 AD009。使用 `--strict` 可让警告返回退出码 1，或将 `AD009` 加入 `ignoreRules` 忽略此规则。
+
+AD009 识别 Git 推送、Git 提交和运行测试的常见中英文单行指令，检查“禁止”与“允许、必须、自动执行”以及“需要确认”与“自动执行”的冲突。跳过兄弟目录之间的比较、围栏代码块、引用和 HTML 注释。复杂条件、自由改写及同一文件内部的冲突不在本次检测范围内。JSON 的 `related` 和 SARIF 的 `relatedLocations` 提供上级规则位置。
 
 遇到 AD008 时，可将 `C:\Users\name`、`/Users/name` 或 `/home/name` 下的路径改为工作区相对路径、PATH 中的命令或工具支持的环境变量（如 `${HOME}`）。如需忽略，在 `.agent-doctor.json` 中设置 `"ignoreRules": ["AD008"]`。
 
@@ -79,7 +97,7 @@ agent-doctor rollback . --latest
 - **AD005** 仅重新同步已配置且托管头来源匹配的现有目标文件。手写文件保持原样，缺失的目标不会自动创建。
 - **AD006** 根据合法的短横线分隔小写目录名，修改或补充 YAML 文件头中的简单 `name` 字段。缺失的描述、损坏或含义不明确的文件头需手动处理。
 
-AD001 至 AD004 和 AD008 均需手动处理。修复时会跳过检测到密钥的文件，也不会从指令源复制检测到的密钥。
+AD001 至 AD004、AD008 和 AD009 均需手动处理。修复时会跳过检测到密钥的文件，也不会从指令源复制检测到的密钥。
 
 ## GitHub Actions
 

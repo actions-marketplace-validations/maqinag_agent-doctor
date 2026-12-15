@@ -1,3 +1,4 @@
+import { sharedSection } from '../section.js';
 import { glob, read, sensitive } from '../discovery.js';
 
 const token = /\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[\w-]{35}|xox[baprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|[Bb]earer[ \t]+[\w.+/=-]{16,})/g;
@@ -46,14 +47,22 @@ export function checkSkill(file, text, add) {
   }
 }
 
-export function checkInstructions(files, add) {
+export function checkInstructions(files, add, from = 'AGENTS.md') {
   if (!files.length) return;
   const normalize = text => text.replace(/\r\n/g, '\n')
     .replace(managedHeader, '').trim();
-  const reference = normalize(files[0].text);
+  const scoped = file => file !== from && file.endsWith('/AGENTS.md');
+  const root = files.find(item => !scoped(item.file));
+  const reference = root && normalize(root.text);
+  const label = from.replace(/^\.\//, '').replaceAll('\\', '/');
   for (const { file, text } of files) {
-    const body = normalize(text);
-    if (!body || body !== reference) {
+    const section = !scoped(file) && file !== from && sharedSection(text);
+    if (section && (section.invalid || section.from !== label)) {
+      add('AD005', 'warn', file, 'Invalid shared section or mismatched source.', 1, 'Review the shared markers.');
+      continue;
+    }
+    const body = normalize(section ? section.body : text);
+    if (!body || (!scoped(file) && body !== reference)) {
       add('AD005', 'warn', file, body ? 'Instructions differ from the reference file.' : 'Instructions are empty.',
         1, 'Review differences before running sync.');
     }
