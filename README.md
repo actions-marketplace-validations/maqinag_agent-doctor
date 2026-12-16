@@ -47,7 +47,7 @@ agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict]
 agent-doctor list --global [--home dir] [--format text|json]
 agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]
 agent-doctor init [dir] [--force]
-agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--no-color]
+agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--format text|json] [--no-color]
 agent-doctor --help | -h
 agent-doctor --version | -v
 ```
@@ -75,6 +75,10 @@ Fix AD001–AD004, AD008 and AD009 manually. The fixer skips detected secrets an
 ### Sync safely
 
 Create and review `AGENTS.md` first. **By default, full sync replaces the entire contents of each selected target** with a managed comment and a copy of the source. `--dry-run` lists affected paths. `--diff` shows removed (`-`) and added (`+`) lines without writing files. Add `--check` to exit with code 1 on drift. Suspected credentials suppress the affected preview, but detection is heuristic. Keep previews out of public logs. With no configuration or overrides, sync selects all five targets.
+
+Both sync modes preserve an existing target's UTF-8 BOM. An empty or whitespace-only source can still be previewed with `--diff`, `--dry-run` or `--check`, but sync refuses to write it even with `--force`. If the source contains NUL or the Unicode replacement character (U+FFFD), check its encoding before running sync or previewing changes.
+
+For CI, run `agent-doctor sync . --check --format json`. Standard output contains one object with `from`, `status`, `drift` and `protectedFiles`. The two arrays describe the targets before any write. Status is `in-sync` for no changes, `drift` for pending changes or `updated` after a write. Only writes include a `backup` ID. Add `--diff` for redacted previews keyed by path in `diffs`. As with text output, `--check` exits 1 on drift. Errors go to stderr with exit code 2. **JSON alone does not prevent writes.**
 
 | Target | Destination |
 | --- | --- |

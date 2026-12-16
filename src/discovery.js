@@ -83,7 +83,10 @@ export function glob(pattern) {
 export function resolveAudit(dir, options) {
   if (options.global && options.nested) throw new Error('--nested cannot be used with --global.');
   const rootDir = workspace(options.global ? options.homeDir ?? os.homedir() : dir);
-  const config = loadConfig(rootDir, options.config);
+  const loaded = loadConfig(rootDir, options.config);
+  // Use the same workspace-relative source label as sync before filtering and deduplication.
+  const from = path.relative(rootDir, path.resolve(rootDir, loaded.sync.from)).split(path.sep).join('/');
+  const config = { ...loaded, sync: { ...loaded.sync, from } };
   return { config, files: discover(rootDir, config, options.global, options.nested) };
 }
 
