@@ -76,6 +76,8 @@ Fix AD001–AD004, AD008 and AD009 manually. The fixer skips detected secrets an
 
 Create and review `AGENTS.md` first. **By default, full sync replaces the entire contents of each selected target** with a managed comment and a copy of the source. `--dry-run` lists affected paths. `--diff` shows removed (`-`) and added (`+`) lines without writing files. Add `--check` to exit with code 1 on drift. Suspected credentials suppress the affected preview, but detection is heuristic. Keep previews out of public logs. With no configuration or overrides, sync selects all five targets.
 
+Both sync modes preserve an existing target's UTF-8 BOM. An empty or whitespace-only source can still be previewed with `--diff`, `--dry-run` or `--check`, but sync refuses to write it even with `--force`. If the source contains NUL or the Unicode replacement character (U+FFFD), check its encoding before running sync or previewing changes.
+
 | Target | Destination |
 | --- | --- |
 | claude | `CLAUDE.md` |

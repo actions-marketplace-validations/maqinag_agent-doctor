@@ -29,6 +29,8 @@ agent-doctor sync . --targets claude,copilot --check
 
 **默认的 full 模式会覆盖目标文件的全部内容。** 默认读取 `AGENTS.md`，添加托管注释后写入 `CLAUDE.md`、`.cursorrules`、`.github/copilot-instructions.md`、`GEMINI.md` 和 `.windsurfrules`。`--dry-run` 仅列出受影响的文件，`--diff` 只读预览删除行（`-`）与新增行（`+`）。配合 `--check` 使用时，存在差异会返回退出码 1。检测到疑似凭据时会隐藏对应文件的差异。检测可能漏报，请避免将预览输出到公开日志。
 
+两种同步模式都会保留目标文件已有的 UTF-8 BOM。源文件为空或只有空白字符时，仍可使用 `--diff`、`--dry-run` 或 `--check` 预览，即使指定 `--force` 也无法写入。源文件包含 NUL 或 Unicode 替换字符（U+FFFD）时，同步和预览都会停止，请先检查文件编码。
+
 ### 公共规则分区与多层级检查
 
 ```sh

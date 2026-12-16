@@ -38,6 +38,9 @@ export function syncInstructions(dir, options = {}) {
   const mode = options.mode ?? config.mode ?? 'full';
   if (!['full', 'section'].includes(mode)) throw new Error('Invalid sync mode. Choose full or section.');
   const body = read(root, from);
+  const preview = options.check || options.dryRun || options.diff;
+  if (!preview && !body.trim()) throw new Error('Refusing to sync an empty source. Add instructions first.');
+  if (/[\uFFFD\0]/.test(body)) throw new Error('Refusing to sync non-text content. Check the source encoding.');
   const full = managedContent(label, body);
   const changes = [];
   const protectedFiles = [];
@@ -51,16 +54,16 @@ export function syncInstructions(dir, options = {}) {
     const before = bytes?.toString('utf8') ?? '';
     const plain = before.replace(/^\uFEFF/, '');
     const section = sharedSection(plain);
-    let content = full;
+    const bom = before.startsWith('\uFEFF') ? '\uFEFF' : '';
+    let content = bom + full;
     if (mode === 'section') {
-      if (section?.invalid || /[\uFFFD\0]/.test(before + body)) {
+      if (section?.invalid || /[\uFFFD\0]/.test(before)) {
         throw new Error(file + ': invalid shared markers or non-text content.');
       }
       const whole = managedHeader.test(plain);
       if (whole && plain.replace(/\r\n/g, '\n') !== full.replace(/\r\n/g, '\n')) {
         throw new Error(file + ': review the existing full-file header before migrating to section mode.');
       }
-      const bom = before.startsWith('\uFEFF') ? '\uFEFF' : '';
       content = bom + renderSection(whole ? '' : plain, section, label, body);
       if (section && section.from !== label) protectedFiles.push(file);
     } else if (bytes !== null && (section || !managedBy(before, label))) {
@@ -73,7 +76,7 @@ export function syncInstructions(dir, options = {}) {
   }
   const result = { from: label, drift, ...(options.diff && { diffs }) };
   if (protectedFiles.length) result.protectedFiles = protectedFiles;
-  if (options.check || options.dryRun || options.diff || !changes.length) return result;
+  if (preview || !changes.length) return result;
   if (protectedFiles.length && options.force !== true) {
     throw new Error('Protected targets: ' + protectedFiles.join(', ') + '. Review --diff before using --force.');
   }
