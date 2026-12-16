@@ -31,6 +31,8 @@ agent-doctor sync . --targets claude,copilot --check
 
 两种同步模式都会保留目标文件已有的 UTF-8 BOM。源文件为空或只有空白字符时，仍可使用 `--diff`、`--dry-run` 或 `--check` 预览，即使指定 `--force` 也无法写入。源文件包含 NUL 或 Unicode 替换字符（U+FFFD）时，同步和预览都会停止，请先检查文件编码。
 
+在 CI 中运行 `agent-doctor sync . --check --format json`，标准输出只包含一个 JSON 对象。`from` 是来源路径，`drift` 和 `protectedFiles` 分别列出写入前有差异和受保护的目标。`status` 为 `in-sync`（已一致）、`drift`（待更新）或 `updated`（已写入）。实际写入时返回备份编号 `backup`。加上 `--diff` 可在 `diffs` 中按文件路径读取经过脱敏处理的预览。`--check` 发现差异时返回 1，运行异常时返回 2 并将错误写入标准错误流。**单独指定 JSON 格式仍会执行同步。**
+
 ### 公共规则分区与多层级检查
 
 ```sh

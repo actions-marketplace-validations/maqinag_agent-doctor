@@ -6,7 +6,7 @@ const help = `agent-doctor ${version} — audit and sync AI coding agent configu
 Usage:
   agent-doctor check [dir] [--nested] [--format text|json|sarif] [--strict] [--fix] [--config path] [--no-color]
   agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict] [--no-color]
-  agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--no-color]
+  agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--format text|json] [--no-color]
   agent-doctor backup list [dir]
   agent-doctor rollback [dir] --latest
   agent-doctor list [dir] [--nested] [--format text|json] [--no-color]
@@ -28,7 +28,7 @@ const commands = {
   check: { nested: flag, global: flag, home: string, format: string, strict: flag, fix: flag, config: string, 'no-color': flag },
   backup: {},
   rollback: { latest: flag },
-  sync: { mode: string, force: flag, from: string, targets: string, 'dry-run': flag, diff: flag, check: flag, 'no-color': flag },
+  sync: { mode: string, format: string, force: flag, from: string, targets: string, 'dry-run': flag, diff: flag, check: flag, 'no-color': flag },
   list: { nested: flag, global: flag, home: string, format: string, 'no-color': flag },
   'init-ci': { force: flag, sarif: flag, strict: flag, 'sync-check': flag },
   init: { force: flag },
@@ -83,8 +83,16 @@ export function runCli(args) {
     } else if (command === 'init') {
       console.log('Created', initWorkspace(dir, values));
     } else {
+      if (!['text', 'json'].includes(format)) throw new Error('Expected text or json.');
       const dryRun = values['dry-run'] || values.diff;
-      const { drift, diffs, protectedFiles, backup } = syncInstructions(dir, { ...values, dryRun });
+      const result = syncInstructions(dir, { ...values, dryRun });
+      const { drift, diffs, protectedFiles, backup } = result;
+      const exitCode = values.check && drift.length ? 1 : 0;
+      if (format === 'json') {
+        const status = backup ? 'updated' : drift.length ? 'drift' : 'in-sync';
+        console.log(JSON.stringify({ status, ...result, protectedFiles: protectedFiles ?? [] }, null, 2));
+        return exitCode;
+      }
       if (backup) console.log('Backup:', backup);
       if (protectedFiles && dryRun) console.log('Protected (requires --force):', protectedFiles.join(', '));
       const action = values.check ? 'Out of sync' : dryRun ? 'Would update' : 'Updated';
@@ -93,7 +101,7 @@ export function runCli(args) {
         if (diffs) console.log(diffs[file]);
       }
       if (!drift.length) console.log('All targets are in sync.');
-      if (values.check && drift.length) return 1;
+      return exitCode;
     }
     return 0;
   } catch (error) {
