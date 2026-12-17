@@ -72,7 +72,7 @@ test('sensitive sources are rejected before every preview or write, even with fo
     write(from, 'PRIVATE=never-print-this');
     for (const ignorePaths of [[], [from]]) {
       write('.agent-doctor.json', { ignorePaths, sync: { from, targets: ['claude'] } });
-      for (const mode of [{}, { diff: true }, { check: true }, { dryRun: true }]) {
+      for (const mode of [{}, { diff: true }, { check: true }, { dryRun: true }, { plan: true }]) {
         for (const force of [false, true]) {
           assert.throws(() => syncInstructions(root, { ...mode, force }), error => {
             assert.match(error.message, /sensitive/i);
@@ -89,7 +89,7 @@ test('sensitive sources are rejected before every preview or write, even with fo
       assert.throws(() => syncInstructions(root, { from, force: true }), /sensitive/i);
     }
   }
-  for (const flags of [[], ['--diff'], ['--check'], ['--dry-run']]) {
+  for (const flags of [[], ['--diff'], ['--check'], ['--dry-run'], ['--plan']]) {
     const result = spawnSync(process.execPath, [bin, 'sync', root, '--from', './.env', '--force', ...flags],
       { encoding: 'utf8' });
     assert.ifError(result.error);
@@ -157,4 +157,26 @@ test('force refuses a symlink target', t => {
   }
   assert.throws(() => syncInstructions(root, { force: true }), /symlink/);
   assert.equal(read('manual.md'), 'keep');
+});
+
+test('section plan reports different-source protection and a blank source without writing', t => {
+  const prior = 'Team notes.\r\n\r\n<!-- agent-doctor:shared:start -->\r\n'
+    + '<!-- agent-doctor:shared:from docs/old.md -->\r\nold\r\n<!-- agent-doctor:shared:end -->\r\n';
+  const { root, read } = fixture(t, { 'docs/new.md': ' \n', 'CLAUDE.md': prior, 'GEMINI.md': 'Team notes.\n' });
+  const options = { from: './docs/new.md', targets: 'claude,gemini', mode: 'section', plan: true };
+  const result = syncInstructions(root, options);
+  assert.equal(result.from, 'docs/new.md');
+  assert.deepEqual(result.plan, {
+    mode: 'section', sourceState: 'blank',
+    targets: [
+      { target: 'claude', file: 'CLAUDE.md', status: 'protected', reason: 'other-source' },
+      { target: 'gemini', file: 'GEMINI.md', status: 'update' },
+    ],
+  });
+  assert.deepEqual(result.protectedFiles, ['CLAUDE.md']);
+  assert.equal(read('CLAUDE.md'), prior);
+  assert.equal(read('GEMINI.md'), 'Team notes.\n');
+  assert.deepEqual(fs.readdirSync(process.env.AGENT_DOCTOR_HOME), []);
+  assert.throws(() => syncInstructions(root, { ...options, diff: true }), /--plan.*--diff/);
+  assert.throws(() => syncInstructions(root, { ...options, plan: false, force: true }), /empty source/);
 });

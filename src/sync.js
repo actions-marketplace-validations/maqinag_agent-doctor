@@ -25,6 +25,7 @@ export function managedBy(text, label) {
 }
 
 export function syncInstructions(dir, options = {}) {
+  if (options.plan && options.diff) throw new Error('Use --plan or --diff, not both.');
   const root = workspace(dir);
   const config = loadConfig(root).sync;
   const from = options.from ?? config.from;
@@ -39,14 +40,16 @@ export function syncInstructions(dir, options = {}) {
   const mode = options.mode ?? config.mode ?? 'full';
   if (!['full', 'section'].includes(mode)) throw new Error('Invalid sync mode. Choose full or section.');
   const body = read(root, from);
-  const preview = options.check || options.dryRun || options.diff;
-  if (!preview && !body.trim()) throw new Error('Refusing to sync an empty source. Add instructions first.');
+  const preview = options.check || options.dryRun || options.diff || options.plan;
+  const blank = !body.trim();
+  if (!preview && blank) throw new Error('Refusing to sync an empty source. Add instructions first.');
   if (/[\uFFFD\0]/.test(body)) throw new Error('Refusing to sync non-text content. Check the source encoding.');
   const full = managedContent(label, body);
   const changes = [];
   const protectedFiles = [];
   const drift = [];
   const diffs = {};
+  const plan = options.plan ? { mode, sourceState: blank ? 'blank' : 'ready', targets: [] } : null;
   for (const name of new Set(names)) {
     const file = targets[name];
     const dest = writablePath(root, file);
@@ -57,6 +60,7 @@ export function syncInstructions(dir, options = {}) {
     const section = sharedSection(plain);
     const bom = before.startsWith('\uFEFF') ? '\uFEFF' : '';
     let content = bom + full;
+    let reason;
     if (mode === 'section') {
       if (section?.invalid || /[\uFFFD\0]/.test(before)) {
         throw new Error(file + ': invalid shared markers or non-text content.');
@@ -66,17 +70,25 @@ export function syncInstructions(dir, options = {}) {
         throw new Error(file + ': review the existing full-file header before migrating to section mode.');
       }
       content = bom + renderSection(whole ? '' : plain, section, label, body);
-      if (section && section.from !== label) protectedFiles.push(file);
-    } else if (bytes !== null && (section || !managedBy(before, label))) {
-      protectedFiles.push(file);
+      if (section && section.from !== label) reason = 'other-source';
+    } else if (bytes !== null) {
+      if (section) reason = 'shared-section';
+      else if (!managedBy(before, label)) reason = managedHeader.test(plain) ? 'other-source' : 'unmanaged';
     }
-    if (before === content) continue;
-    changes.push({ file, before: bytes, after: Buffer.from(content) });
+    if (reason) protectedFiles.push(file);
+    const changed = before !== content;
+    if (plan) {
+      const status = reason ? 'protected' : !changed ? 'unchanged' : bytes === null ? 'create' : 'update';
+      plan.targets.push({ target: name, file, status, ...(reason && { reason }) });
+    }
+    if (!changed) continue;
     drift.push(file);
+    if (!preview) changes.push({ file, before: bytes, after: Buffer.from(content) });
     if (options.diff) diffs[file] = previewDiff(before, content);
   }
   const result = { from: label, drift, ...(options.diff && { diffs }) };
   if (protectedFiles.length) result.protectedFiles = protectedFiles;
+  if (plan) result.plan = plan;
   if (preview || !changes.length) return result;
   if (protectedFiles.length && options.force !== true) {
     throw new Error('Protected targets: ' + protectedFiles.join(', ') + '. Review --diff before using --force.');

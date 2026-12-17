@@ -1,8 +1,17 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const bin = fileURLToPath(new URL('../bin/agent-doctor.mjs', import.meta.url));
+
+export function cli(status, ...args) {
+  const result = spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, status, result.stderr + result.stdout);
+  return result.stdout;
+}
 
 export function fixture(t, files = {}) {
   const testDir = path.join(path.dirname(bin), '..', 'test');

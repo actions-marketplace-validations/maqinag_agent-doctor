@@ -6,7 +6,7 @@ const help = `agent-doctor ${version} — audit and sync AI coding agent configu
 Usage:
   agent-doctor check [dir] [--nested] [--format text|json|sarif] [--strict] [--fix] [--config path] [--no-color]
   agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict] [--no-color]
-  agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--format text|json] [--no-color]
+  agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--plan] [--check] [--format text|json] [--no-color]
   agent-doctor backup list [dir]
   agent-doctor rollback [dir] --latest
   agent-doctor list [dir] [--nested] [--format text|json] [--no-color]
@@ -18,7 +18,7 @@ Usage:
 
 Sync defaults to full replacement. Use --mode section to preserve local text outside the shared block.
 Use --nested with project check/list to discover AGENTS.md in subdirectories. Check also flags conflicting rules (AD009).
-Preview files with --dry-run, view changes with --diff or detect drift with --check.
+Preview paths with --dry-run or --plan, view file contents with --diff, or fail on drift with --check.
 Targets: claude,cursor,copilot,gemini,windsurf. Default source: AGENTS.md.
 Exit codes: 0 success, 1 findings or drift, 2 usage or operational error.`;
 
@@ -28,7 +28,7 @@ const commands = {
   check: { nested: flag, global: flag, home: string, format: string, strict: flag, fix: flag, config: string, 'no-color': flag },
   backup: {},
   rollback: { latest: flag },
-  sync: { mode: string, format: string, force: flag, from: string, targets: string, 'dry-run': flag, diff: flag, check: flag, 'no-color': flag },
+  sync: { mode: string, format: string, force: flag, from: string, targets: string, 'dry-run': flag, diff: flag, plan: flag, check: flag, 'no-color': flag },
   list: { nested: flag, global: flag, home: string, format: string, 'no-color': flag },
   'init-ci': { force: flag, sarif: flag, strict: flag, 'sync-check': flag },
   init: { force: flag },
@@ -86,15 +86,29 @@ export function runCli(args) {
       if (!['text', 'json'].includes(format)) throw new Error('Expected text or json.');
       const dryRun = values['dry-run'] || values.diff;
       const result = syncInstructions(dir, { ...values, dryRun });
-      const { drift, diffs, protectedFiles, backup } = result;
+      const { drift, diffs, protectedFiles, backup, plan } = result;
       const exitCode = values.check && drift.length ? 1 : 0;
       if (format === 'json') {
         const status = backup ? 'updated' : drift.length ? 'drift' : 'in-sync';
         console.log(JSON.stringify({ status, ...result, protectedFiles: protectedFiles ?? [] }, null, 2));
         return exitCode;
       }
+      if (plan) {
+        const titles = { create: 'Create', update: 'Update', unchanged: 'Unchanged', protected: 'Protected' };
+        const reasons = {
+          'other-source': 'managed from a different source',
+          'shared-section': 'contains shared-section markers; full mode replaces the whole file',
+          unmanaged: 'existing file is not managed by agent-doctor',
+        };
+        console.log('Sync plan (' + plan.mode + ') from ' + JSON.stringify(result.from) + ':');
+        if (plan.sourceState === 'blank') console.log('Source is blank; a real sync would refuse to write.');
+        for (const { target, file, status, reason } of plan.targets) {
+          console.log(titles[status] + ': ' + file + ' (' + target + ')' + (reason ? ' — ' + reasons[reason] : ''));
+        }
+        return exitCode;
+      }
       if (backup) console.log('Backup:', backup);
-      if (protectedFiles && dryRun) console.log('Protected (requires --force):', protectedFiles.join(', '));
+      if (protectedFiles && (dryRun || values.check)) console.log('Protected (requires --force):', protectedFiles.join(', '));
       const action = values.check ? 'Out of sync' : dryRun ? 'Would update' : 'Updated';
       for (const file of drift) {
         console.log(`${action}: ${file}`);

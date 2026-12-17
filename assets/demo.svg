@@ -35,14 +35,14 @@
     <text x="64" y="154" fill="#8b949e">Rotate the credential and reference an environment variable.</text>
 
     <text x="48" y="178" fill="#d29922" font-weight="700">warn</text>
-    <text x="98" y="178" fill="#e6edf3">AD003  Server #2 references an unset variable </text>
-    <text x="468" y="178" fill="#79c0ff">DOCS_API_TOKEN</text>
-    <text x="582" y="178" fill="#e6edf3">.</text>
+    <text x="98" y="178" fill="#e6edf3">AD003  Server &quot;docs&quot; references an unset variable </text>
+    <text x="502" y="178" fill="#79c0ff">DOCS_API_TOKEN</text>
+    <text x="616" y="178" fill="#e6edf3">.</text>
 
     <!-- File 2: .cursor/mcp.json -->
     <text x="32" y="214" fill="#f0f6fc" font-weight="700">.cursor/mcp.json</text>
     <text x="48" y="236" fill="#d29922" font-weight="700">warn</text>
-    <text x="98" y="236" fill="#e6edf3">AD008  Server #1 uses a machine-specific absolute path in command.</text>
+    <text x="98" y="236" fill="#e6edf3">AD008  Server &quot;local-db&quot; uses a machine-specific absolute path in command.</text>
     <text x="64" y="256" fill="#8b949e">Use a workspace-relative path, a command on PATH or ${HOME}.</text>
 
     <!-- File 3: CLAUDE.md -->

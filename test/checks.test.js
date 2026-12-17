@@ -89,6 +89,19 @@ test('AD004 scans every artifact type and redacts all formats even on invalid JS
   }
 });
 
+test('MCP labels show safe names and number secret or malformed keys', t => {
+  const secret = 'ghp_' + 'Ab12'.repeat(8);
+  const limit = 'a'.repeat(48);
+  const names = ['remote', 'prefix_' + secret, '', 'bad\nkey', 'bad\x1b', 'bad\u2028key', limit + 'a', limit];
+  const server = { url: 'https://example.com', args: ['$AD_MISSING_LABEL_TEST'] };
+  const { root } = fixture(t, { '.mcp.json': { servers: Object.fromEntries(names.map(name => [name, server])) } });
+  const report = checkWorkspace(root);
+  const labels = ['"remote"', '#2', '#3', '#4', '#5', '#6', '#7', '"' + limit + '"'];
+  assert.deepEqual(report.findings.map(f => f.message),
+    labels.map(label => 'Server ' + label + ' references an unset variable AD_MISSING_LABEL_TEST.'));
+  for (const format of ['text', 'json', 'sarif']) assert.ok(!formatReport(report, format).includes(secret));
+});
+
 test('AD003 does not repeat a secret used as a variable name', t => {
   const key = 'ghp_' + 'abc9'.repeat(8);
   const { root } = fixture(t, { '.mcp.json': mcp({ command: 'node', args: ['$' + key] }) });

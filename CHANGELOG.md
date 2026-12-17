@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.0
+
+- Displayed safe MCP server names (e.g. `Server "docs"`) in AD001–AD003 and AD008 diagnostics, falling back to numbered labels when names look like credentials or contain control characters.
+- Added read-only `sync --plan` with per-target status and protected-target reasons in text or JSON without creating backups.
+- Added comprehensive regression tests for `AD009` multilingual nested-instruction conflicts, `sync --mode section`, and `sync --format json`.
+
 ## v0.4.0
 
 - Allowed `.codex/config.toml` without an `[mcp_servers]` table (still validating TOML syntax and scanning secrets).

@@ -1,6 +1,6 @@
 {
   "name": "agent-doctor",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Zero-dependency CLI to audit, secret-scan, and sync AI coding agent configurations (Codex, Claude Code, Cursor, Copilot, MCP, Skills).",
   "type": "module",
   "license": "MIT",

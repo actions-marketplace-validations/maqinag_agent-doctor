@@ -55,7 +55,7 @@ agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict]
 agent-doctor list --global [--home dir] [--format text|json]
 agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]
 agent-doctor init [dir] [--force]
-agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--format text|json] [--no-color]
+agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--plan] [--check] [--format text|json] [--no-color]
 agent-doctor --help | -h
 agent-doctor --version | -v
 ```
@@ -87,6 +87,10 @@ Create and review `AGENTS.md` first. **By default, full sync replaces the entire
 Both sync modes preserve an existing target's UTF-8 BOM. An empty or whitespace-only source can still be previewed with `--diff`, `--dry-run` or `--check`, but sync refuses to write it even with `--force`. If the source contains NUL or the Unicode replacement character (U+FFFD), check its encoding before running sync or previewing changes.
 
 For CI, run `agent-doctor sync . --check --format json`. Standard output contains one object with `from`, `status`, `drift` and `protectedFiles`. The two arrays describe the targets before any write. Status is `in-sync` for no changes, `drift` for pending changes or `updated` after a write. Only writes include a `backup` ID. Add `--diff` for redacted previews keyed by path in `diffs`. As with text output, `--check` exits 1 on drift. Errors go to stderr with exit code 2. **JSON alone does not prevent writes.**
+
+Use `agent-doctor sync . --plan` for a read-only inventory of every selected target, with no file contents printed. It lists targets as `create`, `update`, `unchanged`, or `protected` and explains why a target is protected. Even with `--force`, a plan never writes files or creates a backup. Use `--diff` instead when you need content changes; these flags cannot be combined.
+
+With `--plan --format json`, the existing report gains `plan: { mode, sourceState, targets }`. Each target has `target` (agent), a repository-relative `file`, `status`, and a `reason` for protected targets: `unmanaged`, `other-source`, or `shared-section`. A `sourceState` of `blank` means a real sync would refuse to write. Add `--check` if drift should fail CI; a successful plan without it exits 0. The JS API supports the same plan with `syncInstructions(dir, { plan: true })`.
 
 | Target | Destination |
 | --- | --- |
@@ -178,7 +182,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: maqinag/agent-doctor@v0.4.0
+      - uses: maqinag/agent-doctor@v0.5.0
         id: doctor
         with:
           path: '.'

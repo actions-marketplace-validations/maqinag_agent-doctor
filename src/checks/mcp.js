@@ -77,8 +77,10 @@ export function checkMcp(file, text, root, env, add, { global = false } = {}) {
   if (toml && !['mcp_servers', 'mcpServers', 'servers'].some(key => Object.hasOwn(data, key))) return;
   const servers = data?.mcpServers ?? data?.servers ?? (toml && data.mcp_servers);
   if (!object(servers)) return add('AD001', 'error', file, 'Missing or invalid MCP server map.');
-  for (const [index, server] of Object.values(servers).entries()) {
-    const label = `Server #${index + 1}`;
+  for (const [index, [name, server]] of Object.entries(servers).entries()) {
+    const safe = name.trim() && name.length <= 48 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)
+      && !containsSecret(name, { embedded: true });
+    const label = safe ? `Server "${name}"` : `Server #${index + 1}`;
     if (!global && object(server)) checkPaths(server, label, file, add);
     if (!object(server) || !(string(server.command) || string(server.url))) {
       add('AD001', 'error', file, `${label} requires a command or URL.`);
@@ -93,8 +95,8 @@ export function checkMcp(file, text, root, env, add, { global = false } = {}) {
     const refs = new Set([...references(fields), ...directEnvRefs(server)]);
     for (const key of refs) {
       if (!Object.hasOwn(process.env, key) && !env.has(key)) {
-        const name = containsSecret(key, { embedded: true }) ? '[REDACTED]' : key;
-        add('AD003', 'warn', file, `${label} references an unset variable ${name}.`);
+        const variable = containsSecret(key, { embedded: true }) ? '[REDACTED]' : key;
+        add('AD003', 'warn', file, `${label} references an unset variable ${variable}.`);
       }
     }
   }

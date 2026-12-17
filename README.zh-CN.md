@@ -43,6 +43,10 @@ agent-doctor sync . --targets claude,copilot --diff
 
 在 CI 中运行 `agent-doctor sync . --check --format json`，标准输出只包含一个 JSON 对象。`from` 是来源路径，`drift` 和 `protectedFiles` 分别列出写入前有差异和受保护的目标。`status` 为 `in-sync`（已一致）、`drift`（待更新）或 `updated`（已写入）。实际写入时返回备份编号 `backup`。加上 `--diff` 可在 `diffs` 中按文件路径读取经过脱敏处理的预览。`--check` 发现差异时返回 1，运行异常时返回 2 并将错误写入标准错误流。**单独指定 JSON 格式仍会执行同步。**
 
+运行 `agent-doctor sync . --plan` 可逐个查看所有选定目标的状态：`create`（新建）、`update`（更新）、`unchanged`（不变）或 `protected`（受保护）。它不会输出文件正文；即使指定 `--force`，也不会写文件或创建备份。如需查看内容改动，请改用 `--diff`，两者不能同时使用。
+
+加上 `--format json` 后，原报告增加 `plan: { mode, sourceState, targets }`。每个目标包含 `target`（代理名称）、仓库相对路径 `file`、`status`；受保护目标还有 `reason`：`unmanaged`（未托管）、`other-source`（由其他来源托管）或 `shared-section`（目标已有公共区）。`sourceState` 为 `blank` 时，正式同步会拒绝写入。需要在 CI 中因差异报错时，配合 `--check` 使用。JS API 对应 `syncInstructions(dir, { plan: true })`。
+
 ### 公共规则分区与多层级检查
 
 ```sh
@@ -131,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: maqinag/agent-doctor@v0.4.0
+      - uses: maqinag/agent-doctor@v0.5.0
         id: doctor
         with:
           path: '.'
