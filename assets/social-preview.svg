@@ -31,12 +31,13 @@
   <text x="84" y="218" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="88" font-weight="800" letter-spacing="-2">agent-doctor</text>
 
   <!-- Subtitle -->
-  <text x="84" y="282" fill="#c9d1d9" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="31" font-weight="500">Audit MCP configs, catch leaked API keys &amp; sync AI agent rules</text>
+  <text x="84" y="274" fill="#c9d1d9" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="28" font-weight="500">Audit MCP configs, catch leaked API keys</text>
+  <text x="84" y="310" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="26" font-weight="500">&amp; sync rules across AI coding agents</text>
 
   <!-- Mini command box -->
-  <rect x="84" y="336" width="668" height="68" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
-  <text x="114" y="379" fill="#7ee787" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="25" font-weight="700">$</text>
-  <text x="146" y="379" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="25" font-weight="600">npx agent-doctor check --global</text>
+  <rect x="84" y="348" width="668" height="68" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <text x="114" y="391" fill="#7ee787" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="25" font-weight="700">$</text>
+  <text x="146" y="391" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="25" font-weight="600">npx agent-doctor check --global</text>
 
   <!-- Right-side mini diagnostic pills -->
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700">
