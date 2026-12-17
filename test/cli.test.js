@@ -1,17 +1,10 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { bin, fixture } from './helpers.js';
+import { cli, fixture } from './helpers.js';
 
 const packageVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version;
-
-function cli(status, ...args) {
-  const result = spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8' });
-  assert.ifError(result.error);
-  assert.equal(result.status, status, result.stderr + result.stdout);
-  return result.stdout;
-}
 
 test('help, version and invalid usage', () => {
   for (const flag of ['--help', '-h']) assert.match(cli(0, flag), /Usage/);
@@ -119,7 +112,7 @@ test('init-ci generates a default workflow and requires force to replace it', t 
   const file = '.github/workflows/agent-doctor.yml';
   cli(0, 'init-ci', root);
   const original = read(file);
-  assert.match(original, /maqinag\/agent-doctor@v0\.3\.0/);
+  assert.ok(original.includes(`maqinag/agent-doctor@v${packageVersion}`));
   assert.doesNotMatch(original, /sarif|strict|sync-check/);
   cli(2, 'init-ci', root, '--sarif');
   assert.equal(read(file), original);
@@ -129,4 +122,81 @@ test('init-ci generates a default workflow and requires force to replace it', t 
   assert.match(yaml, /sync-check: 'true'/);
   assert.match(yaml, /github\/codeql-action\/upload-sarif@v3/);
   assert.match(yaml, /sarif_file: \$\{\{ steps\.doctor\.outputs\.sarif-file \}\}/);
+});
+
+test('sync JSON distinguishes previews, writes and unchanged targets', t => {
+  const { root, read } = fixture(t, { 'AGENTS.md': 'Team rules' });
+  const sync = (status, ...flags) => JSON.parse(cli(status, 'sync', root, '--targets', 'claude', '--format', 'json', ...flags));
+  const pending = { status: 'drift', from: 'AGENTS.md', drift: ['CLAUDE.md'], protectedFiles: [] };
+  assert.deepEqual(sync(0, '--dry-run'), pending);
+  assert.deepEqual(sync(1, '--check'), pending);
+  assert.throws(() => read('CLAUDE.md'), { code: 'ENOENT' });
+  assert.deepEqual(fs.readdirSync(process.env.AGENT_DOCTOR_HOME), []);
+  const { backup, ...updated } = sync(0);
+  assert.match(backup, /\S/);
+  assert.deepEqual(updated, { ...pending, status: 'updated' });
+  assert.match(read('CLAUDE.md'), /Team rules$/);
+  assert.deepEqual(sync(0), { ...pending, status: 'in-sync', drift: [] });
+});
+
+test('sync plan explains every target without leaking content or writing destinations or backups', t => {
+  const managed = text => '<!-- Managed by agent-doctor from AGENTS.md. Do not edit directly. -->\n\n' + text;
+  const source = 'synthetic-private-instructions\n';
+  const manual = '\uFEFFlocal-private-notes\r\n';
+  const { root } = fixture(t, {
+    'AGENTS.md': source,
+    'CLAUDE.md': manual,
+    'GEMINI.md': managed(source),
+    '.cursorrules': managed('previous instructions\n'),
+    '.windsurfrules': '<!-- agent-doctor:shared:start -->\nprevious\n<!-- agent-doctor:shared:end -->\n',
+  });
+  const args = ['sync', root, '--targets', 'claude,copilot,gemini,cursor,windsurf,claude'];
+  const originalFiles = fs.readdirSync(root).sort();
+  const originals = new Map(originalFiles.map(file => [file, fs.readFileSync(path.join(root, file))]));
+  const out = cli(1, ...args, '--plan', '--check', '--format=json', '--force');
+  const report = JSON.parse(out);
+  assert.equal(report.from, 'AGENTS.md');
+  assert.equal(report.status, 'drift');
+  assert.deepEqual(report.drift, ['CLAUDE.md', '.github/copilot-instructions.md', '.cursorrules', '.windsurfrules']);
+  assert.deepEqual(report.protectedFiles, ['CLAUDE.md', '.windsurfrules']);
+  assert.deepEqual(report.plan, {
+    mode: 'full',
+    sourceState: 'ready',
+    targets: [
+      { target: 'claude', file: 'CLAUDE.md', status: 'protected', reason: 'unmanaged' },
+      { target: 'copilot', file: '.github/copilot-instructions.md', status: 'create' },
+      { target: 'gemini', file: 'GEMINI.md', status: 'unchanged' },
+      { target: 'cursor', file: '.cursorrules', status: 'update' },
+      { target: 'windsurf', file: '.windsurfrules', status: 'protected', reason: 'shared-section' },
+    ],
+  });
+  assert.equal('backup' in report || 'diffs' in report, false);
+  assert.doesNotMatch(out, /synthetic-private-instructions|local-private-notes|previous instructions/);
+  const text = cli(0, ...args, '--plan');
+  assert.match(text, /Protected: CLAUDE\.md \(claude\)/);
+  assert.match(text, /Create: \.github\/copilot-instructions\.md \(copilot\)/);
+  assert.doesNotMatch(text, /synthetic-private-instructions|local-private-notes/);
+  cli(2, ...args, '--plan', '--diff');
+  assert.deepEqual(fs.readdirSync(root).sort(), originalFiles);
+  for (const [file, before] of originals) {
+    assert.deepEqual(fs.readFileSync(path.join(root, file)), before);
+  }
+  assert.deepEqual(fs.readdirSync(process.env.AGENT_DOCTOR_HOME), []);
+});
+
+test('sync --check keeps its JSON contract and reports protected targets in text', t => {
+  const { root, read, write } = fixture(t, { 'AGENTS.md': 'source', 'CLAUDE.md': 'handwritten' });
+  const args = ['sync', root, '--targets', 'claude', '--check'];
+  const check = () => JSON.parse(cli(1, ...args, '--format=json'));
+  assert.deepEqual(check(), { status: 'drift', from: 'AGENTS.md', drift: ['CLAUDE.md'], protectedFiles: ['CLAUDE.md'] });
+  assert.match(cli(1, ...args), /Protected \(requires --force\): CLAUDE\.md/);
+  assert.equal(read('CLAUDE.md'), 'handwritten');
+  assert.deepEqual(fs.readdirSync(process.env.AGENT_DOCTOR_HOME), []);
+  write('CLAUDE.md', '<!-- Managed by agent-doctor from AGENTS.md. Do not edit directly. -->\n\nsource');
+  assert.deepEqual(JSON.parse(cli(0, ...args, '--format=json')), {
+    status: 'in-sync', from: 'AGENTS.md', drift: [], protectedFiles: [],
+  });
+  assert.deepEqual(JSON.parse(cli(0, ...args, '--plan', '--format=json')).plan.targets,
+    [{ target: 'claude', file: 'CLAUDE.md', status: 'unchanged' }]);
+  assert.deepEqual(fs.readdirSync(process.env.AGENT_DOCTOR_HOME), []);
 });

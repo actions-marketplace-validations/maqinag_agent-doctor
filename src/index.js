@@ -39,7 +39,7 @@ export function checkWorkspace(dir, options = {}) {
     scanSecrets(file, text, add);
     return { file, text };
   }
-  for (const file of files.mcp) checkMcp(file, load(file).text, rootDir, env, add, options);
+  for (const file of files.mcp) checkMcp(file, read(rootDir, file), rootDir, env, add, options);
   for (const file of files.skills) checkSkill(file, load(file).text, add);
   if (options.global) return { version, rootDir, summary, findings };
   const instructions = files.instructions.map(load);

@@ -32,3 +32,26 @@ test('global audit includes only user MCP and skills and runs AD001–004 and AD
   }
   assert.deepEqual(listWorkspace('.', options).mcp, ['.codex/config.toml', '.cursor/mcp.json']);
 });
+
+test('global discovery includes Windsurf, Copilot, Antigravity MCP and new skill roots', t => {
+  const { root } = fixture(t, {
+    '.codeium/windsurf/mcp_config.json': { mcpServers: { ok: { command: 'node' } } },
+    '.copilot/mcp-config.json': { mcpServers: { ok: { command: 'node' } } },
+    '.gemini/antigravity/mcp_config.json': { mcpServers: { ok: { command: 'node' } } },
+    '.cursor/skills/a/SKILL.md': '---\nname: a\ndescription: ok\n---\n',
+    '.gemini/skills/b/SKILL.md': '---\nname: b\ndescription: ok\n---\n',
+    '.copilot/skills/c/SKILL.md': '---\nname: c\ndescription: ok\n---\n',
+  });
+  const files = listWorkspace('.', { global: true, homeDir: root });
+  assert.deepEqual(files.mcp, [
+    '.codeium/windsurf/mcp_config.json',
+    '.copilot/mcp-config.json',
+    '.gemini/antigravity/mcp_config.json',
+  ]);
+  assert.deepEqual(files.skills, [
+    '.copilot/skills/c/SKILL.md',
+    '.cursor/skills/a/SKILL.md',
+    '.gemini/skills/b/SKILL.md',
+  ]);
+  assert.deepEqual(checkGlobal({ homeDir: root }).findings, []);
+});

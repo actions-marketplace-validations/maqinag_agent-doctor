@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { initCiWorkflow } from '../src/index.js';
+import { initCiWorkflow, version } from '../src/index.js';
 import { fixture } from './helpers.js';
 
 test('initCiWorkflow protects existing files and enables inputs independently', t => {
@@ -9,7 +9,7 @@ test('initCiWorkflow protects existing files and enables inputs independently', 
   const file = '.github/workflows/agent-doctor.yml';
   assert.equal(initCiWorkflow(root), path.join(root, file));
   const original = read(file);
-  assert.match(original, /uses: maqinag\/agent-doctor@v0\.3\.0\n/);
+  assert.ok(original.includes(`uses: maqinag/agent-doctor@v${version}\n`));
   assert.doesNotMatch(original, /with:|sarif|security-events/);
   assert.throws(() => initCiWorkflow(root, { strict: true }), /--force/);
   assert.equal(read(file), original);

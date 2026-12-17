@@ -4,6 +4,7 @@ import path from 'node:path';
 
 export const configName = '.agent-doctor.json';
 export const sensitive = ['.env', '.claude/settings.local.json', '.codex/auth.json'];
+const localFiles = [configName, '.gitignore', ...sensitive];
 export const targets = {
   claude: 'CLAUDE.md',
   cursor: '.cursorrules',
@@ -39,6 +40,16 @@ export function localPath(root, file) {
     }
   }
   return current;
+}
+
+// Source protection is independent of audit visibility and ignorePaths.
+export function isLocalSource(root, file) {
+  const parts = path.relative(root, path.resolve(root, file)).toLowerCase().split(path.sep);
+  // Win32 accepts trailing dots/spaces and NTFS stream suffixes.
+  const relative = process.platform === 'win32'
+    ? parts.map(part => part.split(':')[0].replace(/[. ]+$/, '')).join('/') : parts.join('/');
+  return path.posix.basename(relative).startsWith('.env.')
+    || localFiles.some(name => relative === name || relative.endsWith('/' + name));
 }
 
 export function read(root, file) {
@@ -135,29 +146,44 @@ export function discover(rootDir, config, global = false, nested = false) {
     return fs.readdirSync(localPath(rootDir, folder), { withFileTypes: true });
   }
   const skills = [];
-  for (const folder of ['.agents/skills', '.claude/skills', '.codex/skills']) {
+  const skillRoots = [
+    '.agents/skills', '.claude/skills', '.codex/skills', '.cursor/skills', '.gemini/skills',
+    global ? '.copilot/skills' : '.github/skills',
+  ];
+  for (const folder of skillRoots) {
     for (const entry of children(folder)) {
       if (entry.isDirectory()) skills.push(`${folder}/${entry.name}/SKILL.md`);
     }
   }
   const skillFiles = skills.filter(exists).sort();
   if (global) {
-    const mcp = ['.codex/config.toml', '.cursor/mcp.json'].filter(exists);
+    const mcp = [
+      '.codex/config.toml', '.cursor/mcp.json', '.codeium/windsurf/mcp_config.json',
+      '.copilot/mcp-config.json', '.gemini/antigravity/mcp_config.json',
+    ].filter(exists);
     for (const file of ['.claude/settings.json', '.claude.json', '.gemini/settings.json']) {
       if (exists(file) && hasServerMap(rootDir, file)) mcp.push(file);
     }
     return { rootDir, instructions: [], mcp, skills: skillFiles, local: [] };
   }
-  const instructions = ['AGENTS.md', ...Object.values(targets), config.sync.from];
+  const instructions = ['AGENTS.md', ...Object.values(targets)];
+  if (!isLocalSource(rootDir, config.sync.from)) instructions.push(config.sync.from);
   if (nested) instructions.push(...nestedInstructions(rootDir, visible));
   for (const entry of children('.cursor/rules')) {
     if (entry.isFile() && entry.name.endsWith('.mdc')) instructions.push(`.cursor/rules/${entry.name}`);
   }
+  const mcp = [
+    '.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.codex/config.toml',
+    '.codeium/windsurf/mcp_config.json', '.copilot/mcp-config.json',
+  ].filter(exists);
+  for (const file of ['.claude/settings.json', '.gemini/settings.json']) {
+    if (exists(file) && hasServerMap(rootDir, file)) mcp.push(file);
+  }
   return {
     rootDir,
     instructions: [...new Set(instructions)].filter(exists).sort(),
-    mcp: ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.codex/config.toml'].filter(exists),
+    mcp,
     skills: skillFiles,
-    local: [configName, '.gitignore', ...sensitive].filter(exists),
+    local: localFiles.filter(exists),
   };
 }

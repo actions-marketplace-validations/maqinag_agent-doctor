@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { glob, localPath, read, targets } from './discovery.js';
+import { glob, isLocalSource, localPath, read, targets } from './discovery.js';
 import { containsSecret, frontmatter, skillName } from './checks/content.js';
 import { renderSection, sharedSection, validSectionSource } from './section.js';
 import { managedBy, managedContent } from './sync.js';
@@ -56,6 +56,7 @@ export function applyFixes(files, config, findings) {
     const before = raw.replace(/^\uFEFF/, '');
     let after;
     if (ruleId === 'AD005') {
+      if (isLocalSource(root, from)) continue;
       const section = sharedSection(before);
       if (section) {
         if (section.invalid || section.from !== label) continue;

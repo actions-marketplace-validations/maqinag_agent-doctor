@@ -1,28 +1,38 @@
 # agent-doctor
 
-[English](README.md) · [贡献指南](CONTRIBUTING.md) · [MIT](LICENSE)
+[![CI](https://github.com/maqinag/agent-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/maqinag/agent-doctor/actions/workflows/ci.yml)
+![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20-43853d)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-0-2ea043)
+[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-在本地检查 Codex、Claude Code、Cursor、GitHub Copilot、Windsurf 和 Gemini CLI 的项目配置，并同步指令文件。需要 Node.js 20 或更高版本，无需安装依赖。
+[English](README.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
+
+**一行命令体检 MCP 配置、拦截硬编码密钥、同步多工具规则文件**，覆盖 Codex、Claude Code、Cursor、GitHub Copilot、Windsurf 与 Gemini CLI。基于 Node.js 20+ 本地运行，**零第三方依赖**，且不会启动任何 MCP 服务。
+
+<p align="center">
+  <img src="assets/demo.svg" alt="agent-doctor 终端运行效果" width="840">
+</p>
 
 ## 快速开始
 
-无需全局安装，直接从 GitHub 运行。
+无需安装，立刻给你的本机全局 AI Agent 配置（`~/.codex`、`~/.claude`、`~/.cursor`、Windsurf、Copilot、Gemini）或当前仓库做一次只读体检：
 
 ```sh
+# 1. 一键体检本机全局 MCP 与 Skill 配置（只读）
+npx github:maqinag/agent-doctor check --global
+
+# 2. 检查当前项目仓库
 npx github:maqinag/agent-doctor check .
 ```
 
-源码目录下可运行 `node bin/agent-doctor.mjs check .`。全局安装后可使用以下命令。
+源码目录下可运行 `node bin/agent-doctor.mjs check .`。全局安装后可使用以下命令：
 
 ```sh
 npm install -g github:maqinag/agent-doctor
-agent-doctor list . --format json
+agent-doctor check --global
 agent-doctor check . --strict
-agent-doctor check . --format sarif
-agent-doctor init .
-agent-doctor sync . --targets claude,copilot --dry-run
+agent-doctor check . --fix
 agent-doctor sync . --targets claude,copilot --diff
-agent-doctor sync . --targets claude,copilot --check
 ```
 
 `init` 创建 `.agent-doctor.json`，加 `--force` 可重置。`ignoreRules` 按规则编号过滤，`ignorePaths` 按相对路径过滤检查范围。`sync.from` 和 `sync.targets` 指定同步来源与目标，命令行的 `--from` 和 `--targets` 优先。
@@ -32,6 +42,10 @@ agent-doctor sync . --targets claude,copilot --check
 两种同步模式都会保留目标文件已有的 UTF-8 BOM。源文件为空或只有空白字符时，仍可使用 `--diff`、`--dry-run` 或 `--check` 预览，即使指定 `--force` 也无法写入。源文件包含 NUL 或 Unicode 替换字符（U+FFFD）时，同步和预览都会停止，请先检查文件编码。
 
 在 CI 中运行 `agent-doctor sync . --check --format json`，标准输出只包含一个 JSON 对象。`from` 是来源路径，`drift` 和 `protectedFiles` 分别列出写入前有差异和受保护的目标。`status` 为 `in-sync`（已一致）、`drift`（待更新）或 `updated`（已写入）。实际写入时返回备份编号 `backup`。加上 `--diff` 可在 `diffs` 中按文件路径读取经过脱敏处理的预览。`--check` 发现差异时返回 1，运行异常时返回 2 并将错误写入标准错误流。**单独指定 JSON 格式仍会执行同步。**
+
+运行 `agent-doctor sync . --plan` 可逐个查看所有选定目标的状态：`create`（新建）、`update`（更新）、`unchanged`（不变）或 `protected`（受保护）。它不会输出文件正文；即使指定 `--force`，也不会写文件或创建备份。如需查看内容改动，请改用 `--diff`，两者不能同时使用。
+
+加上 `--format json` 后，原报告增加 `plan: { mode, sourceState, targets }`。每个目标包含 `target`（代理名称）、仓库相对路径 `file`、`status`；受保护目标还有 `reason`：`unmanaged`（未托管）、`other-source`（由其他来源托管）或 `shared-section`（目标已有公共区）。`sourceState` 为 `blank` 时，正式同步会拒绝写入。需要在 CI 中因差异报错时，配合 `--check` 使用。JS API 对应 `syncInstructions(dir, { plan: true })`。
 
 ### 公共规则分区与多层级检查
 
@@ -65,7 +79,7 @@ agent-doctor rollback . --latest
 
 运行 `agent-doctor list --global` 查看文件清单，运行 `agent-doctor check --global` 检查当前用户的主目录。两条命令都可加 `--home ./sample-home` 指定其他目录。
 
-全局模式检查 `.codex/config.toml`、`.cursor/mcp.json` 以及 `.agents`、`.claude`、`.codex` 下的 `skills/*/SKILL.md`。仅当顶层含有 `mcpServers` 或 `servers` 时，才纳入 `.claude/settings.json`、`.claude.json` 和 `.gemini/settings.json`。
+全局模式检查 `.codex/config.toml`、`.cursor/mcp.json`、`.codeium/windsurf/mcp_config.json`、`.copilot/mcp-config.json`、`.gemini/antigravity/mcp_config.json` 以及 `.agents`、`.claude`、`.codex`、`.cursor`、`.gemini`、`.copilot` 下的 `skills/*/SKILL.md`。仅当顶层含有 `mcpServers` 或 `servers` 时，才纳入 `.claude/settings.json`、`.claude.json` 和 `.gemini/settings.json`。项目模式下同样支持上述 Windsurf、Copilot MCP 配置、条件性 `.claude/settings.json` / `.gemini/settings.json` 以及 `.cursor`、`.gemini`、`.github` 下的技能目录。
 
 全局模式只运行 AD001 至 AD004 和 AD006，跳过 AD005、AD007、AD008、AD009。全局检查只读，与 `--fix` 同用时返回 2。JavaScript 可调用 `checkGlobal({ homeDir })` 或 `checkWorkspace('.', { global: true, homeDir })`。
 
@@ -75,7 +89,7 @@ agent-doctor rollback . --latest
 | --- | --- | --- |
 | AD001 | 错误 | MCP 的 JSON、TOML 语法及服务配置 |
 | AD002 | 警告 | 磁盘或 PATH 中找不到命令 |
-| AD003 | 警告 | 系统环境和 `.env` 中均未定义的变量 |
+| AD003 | 警告 | 系统环境和 `.env` 中均未定义的变量（含 Codex `bearer_token_env_var`、`env_http_headers`、`env_vars`；已禁用服务跳过 AD002/AD003） |
 | AD004 | 错误 | 指令、MCP 或技能文件中疑似硬编码的密钥，输出脱敏 |
 | AD005 | 警告 | 多份指令内容不一致或存在空文件 |
 | AD006 | 错误或警告 | 技能元数据缺失、名称格式或目录名不匹配 |
@@ -121,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: maqinag/agent-doctor@v0.3.0
+      - uses: maqinag/agent-doctor@v0.5.0
         id: doctor
         with:
           path: '.'

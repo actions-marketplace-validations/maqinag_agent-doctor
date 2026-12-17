@@ -2,37 +2,45 @@
 
 [![CI](https://github.com/maqinag/agent-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/maqinag/agent-doctor/actions/workflows/ci.yml)
 ![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20-43853d)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-0-2ea043)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[简体中文](README.zh-CN.md) · [Contributing](CONTRIBUTING.md)
+[简体中文](README.zh-CN.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-Audit the AI coding agent files in a repository and keep instructions consistent across Codex, Claude Code, Cursor, GitHub Copilot, Windsurf and Gemini CLI. Runs locally on Node.js 20+ with zero dependencies.
+**One command to audit MCP configs, catch leaked API keys, and keep AI coding rules in sync** across Codex, Claude Code, Cursor, GitHub Copilot, Windsurf, and Gemini CLI. Runs locally on Node.js 20+ with **zero dependencies** and never executes your MCP servers.
+
+<p align="center">
+  <img src="assets/demo.svg" alt="agent-doctor terminal output" width="840">
+</p>
 
 ## Quick start
 
-Run directly from GitHub without a global install.
+Audit your machine's global AI agent configs (`~/.codex`, `~/.claude`, `~/.cursor`, Windsurf, Copilot, Gemini) or the current repo right now — no install needed:
 
 ```sh
+# 1. Check your own machine's global MCP & skill configs (read-only)
+npx github:maqinag/agent-doctor check --global
+
+# 2. Audit the current repository
 npx github:maqinag/agent-doctor check .
 ```
 
-From a source checkout, run `node bin/agent-doctor.mjs check .`. With a global npm installation, use the shorter commands below.
+From a source checkout, run `node bin/agent-doctor.mjs check .`. With a global npm installation, use the shorter commands below:
 
 ```sh
 npm install -g github:maqinag/agent-doctor
-agent-doctor list .
+agent-doctor check --global
 agent-doctor check . --strict
-agent-doctor init .
-agent-doctor sync . --targets claude,copilot --dry-run
+agent-doctor check . --fix
 agent-doctor sync . --targets claude,copilot --diff
 ```
 
-## Features
+## Why agent-doctor?
 
-- Discover project instructions, MCP servers, skills and local overrides without crawling the whole repository.
-- Check executable paths and environment references without starting MCP servers. Only variable names are read from dotenv assignments for matching.
-- Flag likely credentials with a file, line and redaction marker. Export text, JSON or SARIF 2.1.0.
-- Preview instruction changes locally and enforce consistency in CI.
+- **Catch leaked keys before `git push`** — Scans instructions, MCP configs (JSON & TOML, including escaped strings), and skills with automatic `[REDACTED]` output in text, JSON, and SARIF 2.1.0.
+- **Find broken MCP configs offline** — Checks syntax, executables on disk/`PATH`, missing env vars (including Codex `bearer_token_env_var`, `env_http_headers`, `env_vars`), and machine-specific `/Users/...` paths without launching any server.
+- **Stop rule drift across agents** — Sync `AGENTS.md` to `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`, `GEMINI.md`, and `.windsurfrules` with `--diff` preview, overwrite protection, and automatic backup/rollback.
+- **Drop-in GitHub Action** — Run `agent-doctor init-ci . --strict --sarif` to gate PRs and upload SARIF findings to GitHub Code Scanning.
 
 ## Commands
 
@@ -47,7 +55,7 @@ agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict]
 agent-doctor list --global [--home dir] [--format text|json]
 agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]
 agent-doctor init [dir] [--force]
-agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--check] [--format text|json] [--no-color]
+agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--plan] [--check] [--format text|json] [--no-color]
 agent-doctor --help | -h
 agent-doctor --version | -v
 ```
@@ -58,7 +66,7 @@ agent-doctor --version | -v
 
 Run `agent-doctor list --global` to see the files and `agent-doctor check --global` to audit them. Both default to your home directory. Use `--home ./sample-home` with either command to inspect a separate directory.
 
-Global discovery includes `.codex/config.toml`, `.cursor/mcp.json` and `skills/*/SKILL.md` under `.agents`, `.claude` and `.codex`. It includes `.claude/settings.json`, `.claude.json` and `.gemini/settings.json` only when they contain a top-level `mcpServers` or `servers` key.
+Global discovery includes `.codex/config.toml`, `.cursor/mcp.json`, `.codeium/windsurf/mcp_config.json`, `.copilot/mcp-config.json`, `.gemini/antigravity/mcp_config.json` and `skills/*/SKILL.md` under `.agents`, `.claude`, `.codex`, `.cursor`, `.gemini` and `.copilot`. It includes `.claude/settings.json`, `.claude.json` and `.gemini/settings.json` only when they contain a top-level `mcpServers` or `servers` key.
 
 Global checks run AD001–AD004 and AD006. They skip instruction drift, Git ignore checks and machine-specific paths (AD005, AD007, AD008, AD009). Global mode is read-only. Combining `--global` and `--fix` exits with **2**.
 
@@ -79,6 +87,10 @@ Create and review `AGENTS.md` first. **By default, full sync replaces the entire
 Both sync modes preserve an existing target's UTF-8 BOM. An empty or whitespace-only source can still be previewed with `--diff`, `--dry-run` or `--check`, but sync refuses to write it even with `--force`. If the source contains NUL or the Unicode replacement character (U+FFFD), check its encoding before running sync or previewing changes.
 
 For CI, run `agent-doctor sync . --check --format json`. Standard output contains one object with `from`, `status`, `drift` and `protectedFiles`. The two arrays describe the targets before any write. Status is `in-sync` for no changes, `drift` for pending changes or `updated` after a write. Only writes include a `backup` ID. Add `--diff` for redacted previews keyed by path in `diffs`. As with text output, `--check` exits 1 on drift. Errors go to stderr with exit code 2. **JSON alone does not prevent writes.**
+
+Use `agent-doctor sync . --plan` for a read-only inventory of every selected target, with no file contents printed. It lists targets as `create`, `update`, `unchanged`, or `protected` and explains why a target is protected. Even with `--force`, a plan never writes files or creates a backup. Use `--diff` instead when you need content changes; these flags cannot be combined.
+
+With `--plan --format json`, the existing report gains `plan: { mode, sourceState, targets }`. Each target has `target` (agent), a repository-relative `file`, `status`, and a `reason` for protected targets: `unmanaged`, `other-source`, or `shared-section`. A `sourceState` of `blank` means a real sync would refuse to write. Add `--check` if drift should fail CI; a successful plan without it exits 0. The JS API supports the same plan with `syncInstructions(dir, { plan: true })`.
 
 | Target | Destination |
 | --- | --- |
@@ -134,7 +146,7 @@ Each changed batch saves original bytes and records missing files under `~/.agen
 | --- | --- | --- |
 | AD001 | Error | MCP syntax, server map and each server's `command` or `url` |
 | AD002 | Warning | Command availability on disk or PATH, including Windows PATHEXT |
-| AD003 | Warning | Missing `$VAR` or `${VAR}` references in arguments, headers or environment |
+| AD003 | Warning | Missing `$VAR`/`${VAR}` references, plus Codex `bearer_token_env_var`, `env_http_headers` and `env_vars` |
 | AD004 | Error | Likely OpenAI, Anthropic, GitHub, Google, Slack, AWS or bearer credentials |
 | AD005 | Warning | Empty or inconsistent instruction copies, ignoring managed headers and line endings |
 | AD006 | Error / warning | Missing skill frontmatter, name or description, or a name that differs from the kebab-case directory |
@@ -148,7 +160,7 @@ AD009 matches common standalone Chinese and English instructions for Git push, G
 
 For AD008, replace paths under `C:\Users\name`, `/Users/name` or `/home/name` with workspace-relative paths, executables on PATH or variables such as `${HOME}` where supported. To allow local paths, set `"ignoreRules": ["AD008"]` in `.agent-doctor.json`.
 
-Project discovery includes the source `AGENTS.md`, the five destinations and `.cursor/rules/*.mdc`. MCP checks cover `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`. Skill checks cover `skills/*/SKILL.md` under `.agents`, `.claude` and `.codex`.
+Project discovery includes the source `AGENTS.md`, the five destinations and `.cursor/rules/*.mdc`. MCP checks cover `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.codex/config.toml` (where `[mcp_servers]` is optional), `.codeium/windsurf/mcp_config.json`, `.copilot/mcp-config.json` and `.claude/settings.json` / `.gemini/settings.json` when they define a server map. Servers with `enabled = false` skip AD002 and AD003. Skill checks cover `skills/*/SKILL.md` under `.agents`, `.claude`, `.codex`, `.cursor`, `.gemini` and `.github`.
 
 The built-in parsers cover common Codex TOML tables, simple YAML frontmatter and common root `.gitignore` patterns. Advanced syntax may be misclassified. Secret matching is heuristic and limited to discovered instructions, MCP files and skills. Review matches and rotate exposed credentials. Ignoring a file does not remove it from Git history.
 
@@ -170,7 +182,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: maqinag/agent-doctor@v0.3.0
+      - uses: maqinag/agent-doctor@v0.5.0
         id: doctor
         with:
           path: '.'

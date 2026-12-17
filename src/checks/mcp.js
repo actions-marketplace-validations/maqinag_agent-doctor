@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseToml } from './toml.js';
-import { containsSecret } from './content.js';
+import { containsSecret, scanSecrets } from './content.js';
 
 function executable(command, root) {
   const win = process.platform === 'win32';
@@ -49,34 +49,54 @@ function checkPaths(server, label, file, add) {
   }
 }
 
+function* directEnvRefs(server) {
+  if (string(server.bearer_token_env_var)) yield server.bearer_token_env_var.trim();
+  if (object(server.env_http_headers)) {
+    for (const key of Object.values(server.env_http_headers)) {
+      if (string(key)) yield key.trim();
+    }
+  }
+  if (Array.isArray(server.env_vars)) {
+    for (const key of server.env_vars) {
+      if (string(key)) yield key.trim();
+    }
+  }
+}
+
 export function checkMcp(file, text, root, env, add, { global = false } = {}) {
   let data;
   const toml = file.endsWith('.toml');
   try {
     data = toml ? parseToml(text) : JSON.parse(text);
   } catch {
+    scanSecrets(file, text, add);
     return add('AD001', 'error', file, toml ? 'Invalid TOML syntax.' : 'Invalid JSON syntax.');
   }
+  scanSecrets(file, text, add, data);
   // Codex also uses this file for model and UI preferences.
-  if (global && toml && !['mcp_servers', 'mcpServers', 'servers'].some(key => Object.hasOwn(data, key))) return;
+  if (toml && !['mcp_servers', 'mcpServers', 'servers'].some(key => Object.hasOwn(data, key))) return;
   const servers = data?.mcpServers ?? data?.servers ?? (toml && data.mcp_servers);
   if (!object(servers)) return add('AD001', 'error', file, 'Missing or invalid MCP server map.');
-  for (const [index, server] of Object.values(servers).entries()) {
-    const label = `Server #${index + 1}`;
+  for (const [index, [name, server]] of Object.entries(servers).entries()) {
+    const safe = name.trim() && name.length <= 48 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)
+      && !containsSecret(name, { embedded: true });
+    const label = safe ? `Server "${name}"` : `Server #${index + 1}`;
     if (!global && object(server)) checkPaths(server, label, file, add);
     if (!object(server) || !(string(server.command) || string(server.url))) {
       add('AD001', 'error', file, `${label} requires a command or URL.`);
       continue;
     }
+    if (server.enabled === false) continue;
     if (string(server.command) && !executable(server.command, root)) {
       add('AD002', 'warn', file, `${label} executable not found.`, undefined,
         'Check the command path and PATH.');
     }
     const fields = [server.env, server.headers, server.http_headers, server.args];
-    for (const key of new Set(references(fields))) {
+    const refs = new Set([...references(fields), ...directEnvRefs(server)]);
+    for (const key of refs) {
       if (!Object.hasOwn(process.env, key) && !env.has(key)) {
-        const name = containsSecret(key) ? '[REDACTED]' : key;
-        add('AD003', 'warn', file, `${label} references an unset variable ${name}.`);
+        const variable = containsSecret(key, { embedded: true }) ? '[REDACTED]' : key;
+        add('AD003', 'warn', file, `${label} references an unset variable ${variable}.`);
       }
     }
   }

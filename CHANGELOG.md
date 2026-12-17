@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.5.0
+
+- Displayed safe MCP server names (e.g. `Server "docs"`) in AD001–AD003 and AD008 diagnostics, falling back to numbered labels when names look like credentials or contain control characters.
+- Added read-only `sync --plan` with per-target status and protected-target reasons in text or JSON without creating backups.
+- Added comprehensive regression tests for `AD009` multilingual nested-instruction conflicts, `sync --mode section`, and `sync --format json`.
+
+## v0.4.0
+
+- Allowed `.codex/config.toml` without an `[mcp_servers]` table (still validating TOML syntax and scanning secrets).
+- Added AD003 checks for Codex `bearer_token_env_var`, `env_http_headers` and `env_vars`, and skipped AD002/AD003 for disabled servers (`enabled = false`).
+- Expanded MCP and skill discovery for Windsurf (`.codeium/windsurf/mcp_config.json`), GitHub Copilot (`.copilot/mcp-config.json`, `.copilot/skills`, `.github/skills`), Cursor (`.cursor/skills`), Gemini CLI / Antigravity (`.gemini/skills`, `.gemini/antigravity/mcp_config.json`) and project-level `.claude/settings.json` / `.gemini/settings.json` server maps.
+- Hardened secret scanning for decoded JSON/TOML values and embedded variable names, and blocked syncing or auditing sensitive local files via `sync.from`.
+- Added terminal demo and social preview graphics (`assets/demo.svg`, `assets/social-preview.svg`) and refreshed English and Chinese READMEs.
+
 ## v0.3.0
 
 - Added read-only global MCP and skill discovery with `check --global`, `list --global`, `--home` and `checkGlobal()`.
