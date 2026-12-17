@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkWorkspace, syncInstructions } from '../src/index.js';
+import { checkWorkspace, listBackups, syncInstructions } from '../src/index.js';
 import { fixture } from './helpers.js';
 
 const fix = root => checkWorkspace(root, { fix: true });
@@ -77,4 +77,22 @@ test('fix protects embedded token-like text even without a word boundary', t => 
   write('CLAUDE.md', content);
   assert.deepEqual(fix(root).fixed, []);
   assert.equal(read('CLAUDE.md'), content);
+});
+
+test('AD005 never copies sensitive sources, including ignored paths and aliases', t => {
+  const { root, read, write } = fixture(t, { 'AGENTS.md': 'reference' });
+  for (const from of ['.env', './.env', '.ENV', '.env.local', '.codex/auth.json', '.claude/settings.local.json']) {
+    const original = '<!-- Managed by agent-doctor from ' + from.replace(/^\.\//, '') + '. Do not edit directly. -->\n\nold';
+    write(from, 'PRIVATE=never-print-this');
+    write('CLAUDE.md', original);
+    for (const ignorePaths of [[], ['.env', '.codex/auth.json']]) {
+      write('.agent-doctor.json', { sync: { from, targets: ['claude'] }, ignorePaths });
+      const report = checkWorkspace(root, { fix: true, force: true });
+      assert.ok(report.findings.some(f => f.ruleId === 'AD005' && f.file === 'CLAUDE.md'));
+      assert.ok(!report.fixed.some(f => f.ruleId === 'AD005'));
+      assert.ok(!JSON.stringify(report).includes('never-print-this'));
+      assert.equal(read('CLAUDE.md'), original);
+    }
+  }
+  assert.deepEqual(listBackups(root), []);
 });

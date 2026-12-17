@@ -16,7 +16,7 @@ test('AD001 rejects malformed configs, absent maps and incomplete entries', t =>
   }
   write('.mcp.json', mcp({ url: 'https://example.org' }));
   for (const text of ['[mcp_servers.bad', 'bad = xyz', '[mcp_servers.bad]\nargs = [1,',
-    'model = "abc"', '[mcp_servers.bad]\ncommand = "node"\ncommand = "node"']) {
+    'mcp_servers = "bad"', '[mcp_servers.bad]\ncommand = "node"\ncommand = "node"']) {
     write('.codex/config.toml', text);
     assert.deepEqual(ids(root), ['AD001']);
   }
@@ -171,4 +171,89 @@ test('AD008 permits portable paths, system paths and normal commands', t => {
     cwd: '../demo', env: { DIR: 'C:/Program Files/tools' }, headers: { sample: '/home/user/demo' },
   }) });
   assert.ok(!ids(root).includes('AD008'));
+});
+
+test('AD003 redacts credentials embedded in variable names in every format', t => {
+  const secret = 'ghp_' + 'abc9'.repeat(8);
+  const key = 'PREFIX_' + secret + '_SUFFIX';
+  const { root } = fixture(t, { '.mcp.json': mcp({ command: 'node', args: ['$' + key] }) });
+  const report = checkWorkspace(root);
+  assert.match(report.findings.find(f => f.ruleId === 'AD003').message, /variable \[REDACTED\]/);
+  for (const format of ['text', 'json', 'sarif']) {
+    const out = formatReport(report, format);
+    assert.ok(!out.includes(secret));
+    assert.match(out, /\[REDACTED\]/);
+  }
+});
+
+test('AD004 scans decoded JSON and TOML keys and nested values without repeating plain matches', t => {
+  const { root, write } = fixture(t);
+  const secret = 'ghp_' + 'abc9'.repeat(8);
+  const escaped = '\\u0067' + secret.slice(1);
+  for (const value of [escaped, secret]) {
+    write('.mcp.json', '{"servers":{"x":{"command":"node","args":[{"nested":["' + value + '"]}]}}}');
+    write('.codex/config.toml', '[mcp_servers.x]\ncommand="node"\nargs=[{ nested = ["' + value + '"] }]');
+    const report = checkWorkspace(root);
+    assert.deepEqual(report.findings.map(f => [f.ruleId, f.file, f.line]), [
+      ['AD004', '.mcp.json', value === secret ? 1 : undefined],
+      ['AD004', '.codex/config.toml', value === secret ? 3 : undefined],
+    ]);
+    for (const format of ['text', 'json', 'sarif']) {
+      const out = formatReport(report, format);
+      assert.ok(!out.includes(secret) && !out.includes(escaped));
+      assert.match(out, /\[REDACTED\]/);
+    }
+  }
+  write('.mcp.json', '{"servers":{"' + escaped + '":{"command":"node"}}}');
+  write('.codex/config.toml', '[mcp_servers."' + escaped + '"]\ncommand="node"');
+  assert.deepEqual(ids(root), ['AD004', 'AD004']);
+  write('.codex/config.toml', 'bad = "' + secret + '"\n[');
+  write('.mcp.json', mcp({ command: 'node' }));
+  assert.deepEqual(ids(root), ['AD004', 'AD001']);
+});
+
+test('Codex config.toml allows absent mcp_servers, disabled servers and Codex env fields', t => {
+  const { root, write } = fixture(t, {
+    '.codex/config.toml': 'model = "gpt-5.4"\nsandbox_mode = "workspace-write"\n',
+  });
+  assert.deepEqual(ids(root), []);
+  write('.codex/config.toml', `model = "gpt-5.4"
+[mcp_servers.off]
+command = "missing-disabled-ad-9142"
+args = ["$MISSING_DISABLED_9142"]
+enabled = false
+
+[mcp_servers.remote]
+url = "https://example.com/mcp"
+bearer_token_env_var = "MISSING_BEARER_9142"
+env_http_headers = { "X-Api-Key" = "MISSING_HEADER_9142" }
+
+[mcp_servers.local]
+command = "node"
+env_vars = ["PATH", "MISSING_FWD_9142"]`);
+  assert.deepEqual(ids(root), ['AD003', 'AD003', 'AD003']);
+});
+
+test('project discovery covers Windsurf, Copilot, Cursor, Gemini and conditional settings', t => {
+  const { root } = fixture(t, {
+    '.codeium/windsurf/mcp_config.json': mcp({ command: 'node' }),
+    '.copilot/mcp-config.json': mcp({ command: 'node' }),
+    '.claude/settings.json': { theme: 'dark' },
+    '.gemini/settings.json': { mcpServers: { ok: { command: 'node' } } },
+    '.cursor/skills/a/SKILL.md': '---\nname: a\ndescription: ok\n---\n',
+    '.gemini/skills/b/SKILL.md': '---\nname: b\ndescription: ok\n---\n',
+    '.github/skills/c/SKILL.md': '---\nname: c\ndescription: ok\n---\n',
+  });
+  const files = listWorkspace(root);
+  assert.deepEqual(files.mcp, [
+    '.codeium/windsurf/mcp_config.json',
+    '.copilot/mcp-config.json',
+    '.gemini/settings.json',
+  ]);
+  assert.deepEqual(files.skills, [
+    '.cursor/skills/a/SKILL.md',
+    '.gemini/skills/b/SKILL.md',
+    '.github/skills/c/SKILL.md',
+  ]);
+  assert.deepEqual(ids(root), []);
 });

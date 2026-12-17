@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="470" viewBox="0 0 840 470" role="img" aria-label="agent-doctor CLI terminal output showing credential redaction, unset env vars, machine-specific paths, and instruction drift">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#131924"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect x="12" y="8" width="816" height="450" rx="14" fill="url(#bg)" stroke="#30363d" stroke-width="1.5" filter="url(#shadow)"/>
+
+  <!-- Window header -->
+  <path d="M26 8 H814 A14 14 0 0 1 828 22 V44 H12 V22 A14 14 0 0 1 26 8 Z" fill="#161b22"/>
+  <line x1="12" y1="44" x2="828" y2="44" stroke="#30363d" stroke-width="1"/>
+  <circle cx="34" cy="26" r="6" fill="#ff5f56"/>
+  <circle cx="54" cy="26" r="6" fill="#ffbd2e"/>
+  <circle cx="74" cy="26" r="6" fill="#27c93f"/>
+  <text x="420" y="30" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600">agent-doctor — Codex · Claude Code · Cursor · Copilot · Windsurf · Gemini</text>
+
+  <!-- Terminal body -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5">
+    <!-- Command -->
+    <text x="32" y="76" fill="#7ee787" font-weight="700">$</text>
+    <text x="48" y="76" fill="#e6edf3" font-weight="600">npx agent-doctor check .</text>
+
+    <!-- File 1: .codex/config.toml -->
+    <text x="32" y="112" fill="#f0f6fc" font-weight="700">.codex/config.toml</text>
+    <text x="48" y="134" fill="#ff7b72" font-weight="700">error</text>
+    <text x="98" y="134" fill="#e6edf3">AD004 (line 9)  Possible hardcoded credential </text>
+    <rect x="466" y="120" width="88" height="19" rx="4" fill="#490202" stroke="#f85149" stroke-width="1"/>
+    <text x="472" y="134" fill="#ff7b72" font-weight="700">[REDACTED]</text>
+    <text x="562" y="134" fill="#e6edf3">.</text>
+    <text x="64" y="154" fill="#8b949e">Rotate the credential and reference an environment variable.</text>
+
+    <text x="48" y="178" fill="#d29922" font-weight="700">warn</text>
+    <text x="98" y="178" fill="#e6edf3">AD003  Server #2 references an unset variable </text>
+    <text x="468" y="178" fill="#79c0ff">DOCS_API_TOKEN</text>
+    <text x="582" y="178" fill="#e6edf3">.</text>
+
+    <!-- File 2: .cursor/mcp.json -->
+    <text x="32" y="214" fill="#f0f6fc" font-weight="700">.cursor/mcp.json</text>
+    <text x="48" y="236" fill="#d29922" font-weight="700">warn</text>
+    <text x="98" y="236" fill="#e6edf3">AD008  Server #1 uses a machine-specific absolute path in command.</text>
+    <text x="64" y="256" fill="#8b949e">Use a workspace-relative path, a command on PATH or ${HOME}.</text>
+
+    <!-- File 3: CLAUDE.md -->
+    <text x="32" y="292" fill="#f0f6fc" font-weight="700">CLAUDE.md</text>
+    <text x="48" y="314" fill="#d29922" font-weight="700">warn</text>
+    <text x="98" y="314" fill="#e6edf3">AD005 (line 1)  Instructions differ from the reference file.</text>
+    <text x="64" y="334" fill="#8b949e">Review differences before running sync.</text>
+
+    <!-- File 4: .claude/settings.local.json -->
+    <text x="32" y="370" fill="#f0f6fc" font-weight="700">.claude/settings.local.json</text>
+    <text x="48" y="392" fill="#d29922" font-weight="700">warn</text>
+    <text x="98" y="392" fill="#e6edf3">AD007 (line 1)  Local file is not ignored.  </text>
+    <text x="444" y="392" fill="#8b949e">Add it to .gitignore.</text>
+
+    <!-- Summary bar -->
+    <line x1="32" y1="414" x2="808" y2="414" stroke="#21262d" stroke-width="1"/>
+    <text x="32" y="438" fill="#ff7b72" font-weight="700">1 errors</text>
+    <text x="98" y="438" fill="#8b949e">,</text>
+    <text x="110" y="438" fill="#d29922" font-weight="700">4 warnings</text>
+    <text x="192" y="438" fill="#8b949e">, 0 info</text>
+
+    <rect x="526" y="421" width="282" height="24" rx="6" fill="#1b2a1e" stroke="#2ea043" stroke-width="1"/>
+    <text x="538" y="437" fill="#7ee787" font-size="12">Tip: run </text>
+    <text x="602" y="437" fill="#e6edf3" font-size="12" font-weight="700">check --global</text>
+    <text x="706" y="437" fill="#7ee787" font-size="12"> or </text>
+    <text x="734" y="437" fill="#e6edf3" font-size="12" font-weight="700">--fix</text>
+  </g>
+</svg>

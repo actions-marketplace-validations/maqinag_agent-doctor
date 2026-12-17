@@ -119,7 +119,7 @@ test('init-ci generates a default workflow and requires force to replace it', t 
   const file = '.github/workflows/agent-doctor.yml';
   cli(0, 'init-ci', root);
   const original = read(file);
-  assert.match(original, /maqinag\/agent-doctor@v0\.3\.0/);
+  assert.ok(original.includes(`maqinag/agent-doctor@v${packageVersion}`));
   assert.doesNotMatch(original, /sarif|strict|sync-check/);
   cli(2, 'init-ci', root, '--sarif');
   assert.equal(read(file), original);

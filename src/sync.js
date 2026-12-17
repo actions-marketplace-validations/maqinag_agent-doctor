@@ -3,7 +3,7 @@ import { managedHeader } from './checks/content.js';
 import { previewDiff } from './diff.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { configName, defaults, loadConfig, localPath, read, targets, workspace } from './discovery.js';
+import { configName, defaults, isLocalSource, loadConfig, localPath, read, targets, workspace } from './discovery.js';
 import { saveChanges, snapshot, writablePath } from './backup.js';
 
 export function initWorkspace(dir, { force = false } = {}) {
@@ -33,6 +33,7 @@ export function syncInstructions(dir, options = {}) {
   if (!names.length || names.some(name => !Object.hasOwn(targets, name))) {
     throw new Error('Choose targets from ' + Object.keys(targets).join(', ') + '.');
   }
+  if (isLocalSource(root, from)) throw new Error('Refusing to sync from a sensitive local file.');
   const source = localPath(root, from);
   const label = path.relative(root, source).split(path.sep).join('/');
   const mode = options.mode ?? config.mode ?? 'full';

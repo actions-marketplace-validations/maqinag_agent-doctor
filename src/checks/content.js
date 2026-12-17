@@ -11,13 +11,29 @@ export function containsSecret(text, { embedded = false } = {}) {
   return text.match(embedded ? embeddedToken : token)?.some(value => !placeholder.test(value)) ?? false;
 }
 
-export function scanSecrets(file, text, add) {
+export function scanSecrets(file, text, add, data) {
+  const seen = data === undefined ? null : new Set();
+  function report(line) {
+    add('AD004', 'error', file, 'Possible hardcoded credential [REDACTED].', line,
+      'Rotate the credential and reference an environment variable.');
+  }
   text.split(/\r?\n/).forEach((line, i) => {
-    if (containsSecret(line)) {
-      add('AD004', 'error', file, 'Possible hardcoded credential [REDACTED].', i + 1,
-        'Rotate the credential and reference an environment variable.');
-    }
+    if (!containsSecret(line)) return;
+    if (seen) for (const match of line.match(token)) seen.add(match);
+    report(i + 1);
   });
+
+  // Parsing can reveal escaped credentials without a reliable source line.
+  if (!seen) return;
+  const pending = [data];
+  while (pending.length) {
+    const value = pending.pop();
+    if (typeof value === 'string') {
+      if (value.match(token)?.some(match => !seen.has(match) && !placeholder.test(match))) return report();
+    } else if (value && typeof value === 'object') {
+      for (const [key, child] of Object.entries(value)) pending.push(key, child);
+    }
+  }
 }
 
 export const frontmatter = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m;

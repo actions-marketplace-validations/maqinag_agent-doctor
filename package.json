@@ -1,6 +1,6 @@
 {
   "name": "agent-doctor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zero-dependency CLI to audit, secret-scan, and sync AI coding agent configurations (Codex, Claude Code, Cursor, Copilot, MCP, Skills).",
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,9 @@
   "exports": { ".": "./src/index.js" },
   "engines": { "node": ">=20.0.0" },
   "repository": { "type": "git", "url": "https://github.com/maqinag/agent-doctor.git" },
-  "keywords": ["ai", "codex", "claude-code", "cursor", "mcp", "agents", "cli", "linter", "security", "developer-tools"],
+  "homepage": "https://github.com/maqinag/agent-doctor#readme",
+  "bugs": { "url": "https://github.com/maqinag/agent-doctor/issues" },
+  "keywords": ["ai", "codex", "claude-code", "cursor", "copilot", "windsurf", "gemini-cli", "mcp", "agents", "skills", "cli", "linter", "security", "developer-tools"],
   "scripts": {
     "test": "node --test test/*.test.js",
     "self-check": "node ./bin/agent-doctor.mjs check ."

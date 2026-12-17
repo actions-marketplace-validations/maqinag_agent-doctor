@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="agent-doctor social preview">
+  <defs>
+    <linearGradient id="cardBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1017"/>
+      <stop offset="55%" stop-color="#0f1724"/>
+      <stop offset="100%" stop-color="#0d1f1d"/>
+    </linearGradient>
+    <radialGradient id="glowGreen" cx="80%" cy="20%" r="55%">
+      <stop offset="0%" stop-color="#2ea043" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#2ea043" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowBlue" cx="15%" cy="85%" r="50%">
+      <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#cardBg)"/>
+  <rect width="1280" height="640" fill="url(#glowGreen)"/>
+  <rect width="1280" height="640" fill="url(#glowBlue)"/>
+
+  <!-- Subtle border frame -->
+  <rect x="28" y="28" width="1224" height="584" rx="24" fill="none" stroke="#30363d" stroke-width="1.5"/>
+
+  <!-- Badge top-left -->
+  <rect x="84" y="88" width="236" height="38" rx="19" fill="#162b1d" stroke="#2ea043" stroke-width="1.5"/>
+  <circle cx="108" cy="107" r="5" fill="#3fb950"/>
+  <text x="124" y="113" fill="#7ee787" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700">ZERO-DEPENDENCY CLI</text>
+
+  <!-- Title -->
+  <text x="84" y="218" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="88" font-weight="800" letter-spacing="-2">agent-doctor</text>
+
+  <!-- Subtitle -->
+  <text x="84" y="282" fill="#c9d1d9" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="31" font-weight="500">Audit MCP configs, catch leaked API keys &amp; sync AI agent rules</text>
+
+  <!-- Mini command box -->
+  <rect x="84" y="336" width="668" height="68" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <text x="114" y="379" fill="#7ee787" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="25" font-weight="700">$</text>
+  <text x="146" y="379" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="25" font-weight="600">npx agent-doctor check --global</text>
+
+  <!-- Right-side mini diagnostic pills -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700">
+    <rect x="816" y="138" width="380" height="58" rx="12" fill="#161b22" stroke="#f85149" stroke-width="1.5"/>
+    <text x="840" y="173" fill="#ff7b72">AD004</text>
+    <text x="920" y="173" fill="#e6edf3" font-weight="500">Secret [REDACTED]</text>
+
+    <rect x="816" y="216" width="380" height="58" rx="12" fill="#161b22" stroke="#d29922" stroke-width="1.5"/>
+    <text x="840" y="251" fill="#e3b341">AD003</text>
+    <text x="920" y="251" fill="#e6edf3" font-weight="500">Unset MCP Env Var</text>
+
+    <rect x="816" y="294" width="380" height="58" rx="12" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
+    <text x="840" y="329" fill="#79c0ff">AD005</text>
+    <text x="920" y="329" fill="#e6edf3" font-weight="500">Rule Drift + Sync</text>
+
+    <rect x="816" y="372" width="380" height="58" rx="12" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
+    <text x="840" y="407" fill="#7ee787">SARIF</text>
+    <text x="920" y="407" fill="#e6edf3" font-weight="500">GitHub Code Scanning</text>
+  </g>
+
+  <!-- Supported agents row -->
+  <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="20" font-weight="600" fill="#c9d1d9">
+    <rect x="84" y="492" width="124" height="46" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="146" y="522" text-anchor="middle">Codex</text>
+
+    <rect x="224" y="492" width="174" height="46" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="311" y="522" text-anchor="middle">Claude Code</text>
+
+    <rect x="414" y="492" width="126" height="46" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="477" y="522" text-anchor="middle">Cursor</text>
+
+    <rect x="556" y="492" width="132" height="46" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="622" y="522" text-anchor="middle">Copilot</text>
+
+    <rect x="704" y="492" width="146" height="46" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="777" y="522" text-anchor="middle">Windsurf</text>
+
+    <rect x="866" y="492" width="158" height="46" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="945" y="522" text-anchor="middle">Gemini CLI</text>
+
+    <rect x="1040" y="492" width="156" height="46" rx="10" fill="#161b22" stroke="#30363d"/>
+    <text x="1118" y="522" text-anchor="middle">MCP &amp; Skills</text>
+  </g>
+</svg>
