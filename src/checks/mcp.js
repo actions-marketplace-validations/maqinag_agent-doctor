@@ -82,16 +82,17 @@ export function checkMcp(file, text, root, env, add, { global = false } = {}) {
       && !containsSecret(name, { embedded: true });
     const label = safe ? `Server "${name}"` : `Server #${index + 1}`;
     if (!global && object(server)) checkPaths(server, label, file, add);
-    if (!object(server) || !(string(server.command) || string(server.url))) {
+    const urls = [server?.url, server?.serverUrl, server?.httpUrl];
+    if (!object(server) || !(string(server.command) || urls.some(string))) {
       add('AD001', 'error', file, `${label} requires a command or URL.`);
       continue;
     }
-    if (server.enabled === false) continue;
+    if (server.enabled === false || server.disabled === true) continue;
     if (string(server.command) && !executable(server.command, root)) {
       add('AD002', 'warn', file, `${label} executable not found.`, undefined,
         'Check the command path and PATH.');
     }
-    const fields = [server.env, server.headers, server.http_headers, server.args];
+    const fields = [server.env, server.headers, server.http_headers, server.args, ...urls];
     const refs = new Set([...references(fields), ...directEnvRefs(server)]);
     for (const key of refs) {
       if (!Object.hasOwn(process.env, key) && !env.has(key)) {

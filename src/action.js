@@ -12,14 +12,18 @@ function run() {
   const { AUDIT_PATH, AUDIT_FORMAT, AUDIT_SARIF, GITHUB_OUTPUT } = process.env;
   const strict = boolean(process.env.AUDIT_STRICT);
   const sync = boolean(process.env.AUDIT_SYNC);
-  const report = checkWorkspace(AUDIT_PATH);
+  const nested = boolean(process.env.AUDIT_NESTED ?? 'false');
+  const report = checkWorkspace(AUDIT_PATH, { nested });
   const { errors, warnings } = report.summary;
   fs.appendFileSync(GITHUB_OUTPUT, `errors=${errors}\nwarnings=${warnings}\n`);
 
   // Code Scanning resolves artifact URIs from the repository root.
   const prefix = path.relative(process.cwd(), report.rootDir).split(path.sep).join('/');
   const sarif = () => formatReport(prefix ? {
-    ...report, findings: report.findings.map(f => ({ ...f, file: prefix + '/' + f.file })),
+    ...report, findings: report.findings.map(f => ({
+      ...f, file: prefix + '/' + f.file,
+      related: f.related && { ...f.related, file: prefix + '/' + f.related.file },
+    })),
   } : report, 'sarif');
   console.log(AUDIT_FORMAT === 'sarif' ? sarif() : formatReport(report, AUDIT_FORMAT, { color: false }));
   if (AUDIT_SARIF) {

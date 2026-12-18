@@ -27,7 +27,7 @@ export function managedBy(text, label) {
 export function syncInstructions(dir, options = {}) {
   if (options.plan && options.diff) throw new Error('Use --plan or --diff, not both.');
   const root = workspace(dir);
-  const config = loadConfig(root).sync;
+  const config = loadConfig(root, options.config).sync;
   const from = options.from ?? config.from;
   const selected = options.targets ?? config.targets;
   const names = typeof selected === 'string' ? selected.split(',').map(x => x.trim()) : selected;

@@ -113,12 +113,13 @@ test('init-ci generates a default workflow and requires force to replace it', t 
   cli(0, 'init-ci', root);
   const original = read(file);
   assert.ok(original.includes(`maqinag/agent-doctor@v${packageVersion}`));
-  assert.doesNotMatch(original, /sarif|strict|sync-check/);
+  assert.doesNotMatch(original, /sarif|strict|sync-check|nested/);
   cli(2, 'init-ci', root, '--sarif');
   assert.equal(read(file), original);
-  cli(0, 'init-ci', root, '--force', '--strict', '--sync-check', '--sarif');
+  cli(0, 'init-ci', root, '--force', '--strict', '--sync-check', '--nested', '--sarif');
   const yaml = read(file);
   assert.match(yaml, /strict: 'true'/);
+  assert.match(yaml, /nested: 'true'/);
   assert.match(yaml, /sync-check: 'true'/);
   assert.match(yaml, /github\/codeql-action\/upload-sarif@v3/);
   assert.match(yaml, /sarif_file: \$\{\{ steps\.doctor\.outputs\.sarif-file \}\}/);
@@ -199,4 +200,19 @@ test('sync --check keeps its JSON contract and reports protected targets in text
   assert.deepEqual(JSON.parse(cli(0, ...args, '--plan', '--format=json')).plan.targets,
     [{ target: 'claude', file: 'CLAUDE.md', status: 'unchanged' }]);
   assert.deepEqual(fs.readdirSync(process.env.AGENT_DOCTOR_HOME), []);
+});
+
+test('list and sync use the selected project config', t => {
+  const { root, read } = fixture(t, {
+    'AGENTS.md': 'Default', 'rules.md': 'Custom',
+    'custom.json': { ignorePaths: ['AGENTS.md'], sync: { from: 'rules.md', targets: ['claude'] } },
+  });
+  const args = [root, '--config', 'custom.json', '--format', 'json'];
+  assert.deepEqual(JSON.parse(cli(0, 'list', ...args)).instructions, ['rules.md']);
+  const result = JSON.parse(cli(0, 'sync', ...args));
+  assert.equal(result.from, 'rules.md');
+  assert.deepEqual(result.drift, ['CLAUDE.md']);
+  assert.match(read('CLAUDE.md'), /Custom/);
+  cli(0, 'sync', ...args, '--check');
+  for (const command of ['list', 'sync']) cli(2, command, root, '--config', 'missing.json');
 });

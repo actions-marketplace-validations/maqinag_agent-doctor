@@ -50,12 +50,12 @@ The directory defaults to the working directory. Paths supplied to `--config` an
 agent-doctor check [dir] [--nested] [--format text|json|sarif] [--strict] [--fix] [--no-color] [--config path]
 agent-doctor backup list [dir]
 agent-doctor rollback [dir] --latest
-agent-doctor list [dir] [--nested] [--format text|json] [--no-color]
+agent-doctor list [dir] [--nested] [--format text|json] [--config path] [--no-color]
 agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict]
-agent-doctor list --global [--home dir] [--format text|json]
-agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]
+agent-doctor list --global [--home dir] [--format text|json] [--config path]
+agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check] [--nested]
 agent-doctor init [dir] [--force]
-agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--plan] [--check] [--format text|json] [--no-color]
+agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--plan] [--check] [--format text|json] [--config path] [--no-color]
 agent-doctor --help | -h
 agent-doctor --version | -v
 ```
@@ -85,6 +85,8 @@ Fix AD001–AD004, AD008 and AD009 manually. The fixer skips detected secrets an
 Create and review `AGENTS.md` first. **By default, full sync replaces the entire contents of each selected target** with a managed comment and a copy of the source. `--dry-run` lists affected paths. `--diff` shows removed (`-`) and added (`+`) lines without writing files. Add `--check` to exit with code 1 on drift. Suspected credentials suppress the affected preview, but detection is heuristic. Keep previews out of public logs. With no configuration or overrides, sync selects all five targets.
 
 Both sync modes preserve an existing target's UTF-8 BOM. An empty or whitespace-only source can still be previewed with `--diff`, `--dry-run` or `--check`, but sync refuses to write it even with `--force`. If the source contains NUL or the Unicode replacement character (U+FFFD), check its encoding before running sync or previewing changes.
+
+Use `--config path` with `check`, `list` or `sync` to select a JSON file relative to the workspace. For example, `agent-doctor list . --config team.json` uses its discovery settings and `agent-doctor sync . --config team.json --plan` previews its sync settings.
 
 For CI, run `agent-doctor sync . --check --format json`. Standard output contains one object with `from`, `status`, `drift` and `protectedFiles`. The two arrays describe the targets before any write. Status is `in-sync` for no changes, `drift` for pending changes or `updated` after a write. Only writes include a `backup` ID. Add `--diff` for redacted previews keyed by path in `diffs`. As with text output, `--check` exits 1 on drift. Errors go to stderr with exit code 2. **JSON alone does not prevent writes.**
 
@@ -144,10 +146,10 @@ Each changed batch saves original bytes and records missing files under `~/.agen
 
 | Rule | Severity | What to check |
 | --- | --- | --- |
-| AD001 | Error | MCP syntax, server map and each server's `command` or `url` |
+| AD001 | Error | MCP syntax, server map and a non-empty `command`, `url`, `serverUrl` (Windsurf / Antigravity) or `httpUrl` (Gemini CLI) per server |
 | AD002 | Warning | Command availability on disk or PATH, including Windows PATHEXT |
-| AD003 | Warning | Missing `$VAR`/`${VAR}` references, plus Codex `bearer_token_env_var`, `env_http_headers` and `env_vars` |
-| AD004 | Error | Likely OpenAI, Anthropic, GitHub, Google, Slack, AWS or bearer credentials |
+| AD003 | Warning | Missing `$VAR`/`${VAR}` references in URLs, arguments, headers and environment values, plus Codex `bearer_token_env_var`, `env_http_headers` and `env_vars` |
+| AD004 | Error | Likely OpenAI, Anthropic, GitHub (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), GitLab PAT, npm, Hugging Face, Google, Slack, AWS or bearer credentials and PEM private key headers |
 | AD005 | Warning | Empty or inconsistent instruction copies, ignoring managed headers and line endings |
 | AD006 | Error / warning | Missing skill frontmatter, name or description, or a name that differs from the kebab-case directory |
 | AD007 | Warning | Unignored `.env`, `.claude/settings.local.json` or `.codex/auth.json` |
@@ -160,13 +162,13 @@ AD009 matches common standalone Chinese and English instructions for Git push, G
 
 For AD008, replace paths under `C:\Users\name`, `/Users/name` or `/home/name` with workspace-relative paths, executables on PATH or variables such as `${HOME}` where supported. To allow local paths, set `"ignoreRules": ["AD008"]` in `.agent-doctor.json`.
 
-Project discovery includes the source `AGENTS.md`, the five destinations and `.cursor/rules/*.mdc`. MCP checks cover `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.codex/config.toml` (where `[mcp_servers]` is optional), `.codeium/windsurf/mcp_config.json`, `.copilot/mcp-config.json` and `.claude/settings.json` / `.gemini/settings.json` when they define a server map. Servers with `enabled = false` skip AD002 and AD003. Skill checks cover `skills/*/SKILL.md` under `.agents`, `.claude`, `.codex`, `.cursor`, `.gemini` and `.github`.
+Project discovery includes the source `AGENTS.md`, the five destinations and `.cursor/rules/*.mdc`. MCP checks cover `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.codex/config.toml` (where `[mcp_servers]` is optional), `.codeium/windsurf/mcp_config.json`, `.copilot/mcp-config.json` and `.claude/settings.json` / `.gemini/settings.json` when they define a server map. Servers with `enabled = false` or `disabled: true` skip AD002 and AD003. AD001, AD004 and project-level AD008 still apply. Skill checks cover `skills/*/SKILL.md` under `.agents`, `.claude`, `.codex`, `.cursor`, `.gemini` and `.github`.
 
 The built-in parsers cover common Codex TOML tables, simple YAML frontmatter and common root `.gitignore` patterns. Advanced syntax may be misclassified. Secret matching is heuristic and limited to discovered instructions, MCP files and skills. Review matches and rotate exposed credentials. Ignoring a file does not remove it from Git history.
 
 ## GitHub Actions
 
-Run `agent-doctor init-ci .` to create `.github/workflows/agent-doctor.yml` for pushes and pull requests. Add `--strict` to fail on warnings, `--sync-check` to check instruction drift or `--sarif` to upload results. Replacing an existing workflow requires `--force`.
+Run `agent-doctor init-ci .` to create `.github/workflows/agent-doctor.yml` for pushes and pull requests. Add `--strict` to fail on warnings, `--sync-check` to check instruction drift or `--sarif` to upload results. Use `agent-doctor init-ci --nested` to scan nested `AGENTS.md` files for AD009 conflicts. Replacing an existing workflow requires `--force`.
 
 Run the composite Action on Ubuntu or Windows without an npm install. The example uploads SARIF to GitHub Code Scanning even when the audit fails. Enable Code Scanning and allow the workflow to write security events for that step.
 
@@ -182,7 +184,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: maqinag/agent-doctor@v0.5.0
+      - uses: maqinag/agent-doctor@v0.6.0
         id: doctor
         with:
           path: '.'
@@ -190,6 +192,7 @@ jobs:
           format: text
           sarif-file: agent-doctor.sarif
           sync-check: 'false'
+          nested: 'true'
           node-version: '22'
       - uses: github/codeql-action/upload-sarif@v3
         if: ${{ !cancelled() && steps.doctor.outputs.sarif-file != '' }}
@@ -197,7 +200,7 @@ jobs:
           sarif_file: ${{ steps.doctor.outputs.sarif-file }}
 ```
 
-Defaults are `path: '.'`, `format: text` (also `json` or `sarif`), Node.js 22, and both flags off. Set `strict` to fail on warnings or `sync-check` to also run `sync --check` against your configured source and targets. The `errors` and `warnings` outputs count audit findings. The optional `sarif-file` input writes a separate SARIF 2.1.0 file relative to the checkout and returns its path as an output. Omit that input and the upload step for console-only checks.
+Defaults are `path: '.'`, `format: text` (also `json` or `sarif`), Node.js 22, and all three flags off. Set `nested: 'true'` to check subdirectories for AD009 conflicts. SARIF reports both conflict locations relative to the repository root. Set `strict` to fail on warnings or `sync-check` to also run `sync --check` against your configured source and targets. The `errors` and `warnings` outputs count audit findings. The optional `sarif-file` input writes a separate SARIF 2.1.0 file relative to the checkout and returns its path as an output. Omit that input and the upload step for console-only checks.
 
 ## JavaScript API
 

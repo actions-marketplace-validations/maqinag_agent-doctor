@@ -18,6 +18,9 @@ inputs:
   sync-check:
     description: Also check instruction sync (true or false)
     default: 'false'
+  nested:
+    description: Scan subdirectories for nested AGENTS.md and check AD009 conflicts (true or false)
+    default: 'false'
   node-version:
     description: Node.js version for setup-node (20 or newer)
     default: '22'
@@ -47,4 +50,5 @@ runs:
         AUDIT_FORMAT: ${{ inputs.format }}
         AUDIT_SARIF: ${{ inputs.sarif-file }}
         AUDIT_SYNC: ${{ inputs.sync-check }}
+        AUDIT_NESTED: ${{ inputs.nested }}
       run: node "$GITHUB_ACTION_PATH/src/action.js"

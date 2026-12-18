@@ -14,7 +14,7 @@ test('initCiWorkflow protects existing files and enables inputs independently', 
   assert.throws(() => initCiWorkflow(root, { strict: true }), /--force/);
   assert.equal(read(file), original);
   for (const [option, input] of [['strict', "strict: 'true'"], ['syncCheck', "sync-check: 'true'"],
-    ['sarif', 'sarif-file: agent-doctor.sarif']]) {
+    ['nested', "nested: 'true'"], ['sarif', 'sarif-file: agent-doctor.sarif']]) {
     initCiWorkflow(root, { force: true, [option]: true });
     const yaml = read(file);
     assert.equal(yaml.includes('github/codeql-action/upload-sarif@v3'), option === 'sarif');
