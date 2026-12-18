@@ -31,7 +31,8 @@ export function syncInstructions(dir, options = {}) {
   const from = options.from ?? config.from;
   const selected = options.targets ?? config.targets;
   const names = typeof selected === 'string' ? selected.split(',').map(x => x.trim()) : selected;
-  if (!names.length || names.some(name => !Object.hasOwn(targets, name))) {
+  if (!Array.isArray(names) || !names.length
+      || Array.from(names).some(name => typeof name !== 'string' || !Object.hasOwn(targets, name))) {
     throw new Error('Choose targets from ' + Object.keys(targets).join(', ') + '.');
   }
   if (isLocalSource(root, from)) throw new Error('Refusing to sync from a sensitive local file.');
