@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.0
+
+- Accepted MCP serverUrl and httpUrl alongside url and checked all three for unset variables. Servers marked disabled: true now skip AD002 and AD003.
+- Added the nested Action input and init-ci --nested for AD009 conflict checks. SARIF now resolves both conflict locations relative to the repository root.
+- Added --config to list and sync for consistent project configuration selection.
+- Expanded AD004 to cover additional GitHub tokens, GitLab PATs, npm and Hugging Face tokens, and PEM private key headers.
+
 ## v0.5.0
 
 - Displayed safe MCP server names (e.g. `Server "docs"`) in AD001–AD003 and AD008 diagnostics, falling back to numbered labels when names look like credentials or contain control characters.

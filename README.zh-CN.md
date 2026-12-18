@@ -41,6 +41,8 @@ agent-doctor sync . --targets claude,copilot --diff
 
 两种同步模式都会保留目标文件已有的 UTF-8 BOM。源文件为空或只有空白字符时，仍可使用 `--diff`、`--dry-run` 或 `--check` 预览，即使指定 `--force` 也无法写入。源文件包含 NUL 或 Unicode 替换字符（U+FFFD）时，同步和预览都会停止，请先检查文件编码。
 
+项目命令 `check`、`list` 和 `sync` 均可通过 `--config path` 指定相对于工作区的 JSON 配置文件。例如，使用 `agent-doctor list . --config team.json` 查看文件清单，使用 `agent-doctor sync . --config team.json --plan` 预览同步计划。
+
 在 CI 中运行 `agent-doctor sync . --check --format json`，标准输出只包含一个 JSON 对象。`from` 是来源路径，`drift` 和 `protectedFiles` 分别列出写入前有差异和受保护的目标。`status` 为 `in-sync`（已一致）、`drift`（待更新）或 `updated`（已写入）。实际写入时返回备份编号 `backup`。加上 `--diff` 可在 `diffs` 中按文件路径读取经过脱敏处理的预览。`--check` 发现差异时返回 1，运行异常时返回 2 并将错误写入标准错误流。**单独指定 JSON 格式仍会执行同步。**
 
 运行 `agent-doctor sync . --plan` 可逐个查看所有选定目标的状态：`create`（新建）、`update`（更新）、`unchanged`（不变）或 `protected`（受保护）。它不会输出文件正文；即使指定 `--force`，也不会写文件或创建备份。如需查看内容改动，请改用 `--diff`，两者不能同时使用。
@@ -87,15 +89,17 @@ agent-doctor rollback . --latest
 
 | 编号 | 级别 | 内容 |
 | --- | --- | --- |
-| AD001 | 错误 | MCP 的 JSON、TOML 语法及服务配置 |
+| AD001 | 错误 | MCP 的 JSON、TOML 语法及服务配置，每个服务须提供非空的 `command`、`url`、`serverUrl`（Windsurf / Antigravity）或 `httpUrl`（Gemini CLI） |
 | AD002 | 警告 | 磁盘或 PATH 中找不到命令 |
-| AD003 | 警告 | 系统环境和 `.env` 中均未定义的变量（含 Codex `bearer_token_env_var`、`env_http_headers`、`env_vars`；已禁用服务跳过 AD002/AD003） |
-| AD004 | 错误 | 指令、MCP 或技能文件中疑似硬编码的密钥，输出脱敏 |
+| AD003 | 警告 | URL、参数、请求头或环境变量配置中引用但在系统环境和 `.env` 中均未定义的变量（含 Codex `bearer_token_env_var`、`env_http_headers`、`env_vars`） |
+| AD004 | 错误 | 检测 OpenAI、Anthropic、GitHub（`ghp_`、`gho_`、`ghu_`、`ghs_`、`ghr_`、`github_pat_`）、GitLab PAT、npm、Hugging Face、Google、Slack、AWS 和 Bearer 凭据及 PEM 私钥头，输出脱敏 |
 | AD005 | 警告 | 多份指令内容不一致或存在空文件 |
 | AD006 | 错误或警告 | 技能元数据缺失、名称格式或目录名不匹配 |
 | AD007 | 警告 | 本地敏感文件未被 `.gitignore` 覆盖 |
 | AD008 | 警告 | 项目 MCP 的 `command`、`args`、`cwd` 或 `env` 值使用了特定用户的主目录绝对路径 |
 | AD009 | 警告 | 上下级 AGENTS.md 指令可能冲突，仅在 `check --nested` 时启用 |
+
+设置 `enabled = false` 或 `disabled: true` 的 MCP 服务跳过 AD002 和 AD003，仍检查 AD001、AD004 和项目级 AD008。
 
 运行 `agent-doctor check . --nested`，每条指令会与最近一层提到同一操作的上级规则比较。例如，根目录 `AGENTS.md` 写了“未经用户确认不得推送代码”，而 `app/AGENTS.md` 写了“完成开发后自动推送代码”，报告会标明两个文件及行号。请人工判断是否允许该目录例外。`--fix` 不会处理 AD009。使用 `--strict` 可让警告返回退出码 1，或将 `AD009` 加入 `ignoreRules` 忽略此规则。
 
@@ -119,7 +123,7 @@ AD001 至 AD004、AD008 和 AD009 均需手动处理。修复时会跳过检测�
 
 ## GitHub Actions
 
-运行 `agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]` 生成 `.github/workflows/agent-doctor.yml`，在推送和拉取请求时检查。使用 `--strict` 将警告计入失败，`--sync-check` 检查指令差异，`--sarif` 上传扫描结果。覆盖已有文件需要 `--force`。也可调用 `initCiWorkflow('.', { sarif: true, strict: true, syncCheck: true })`。
+运行 `agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check] [--nested]` 生成 `.github/workflows/agent-doctor.yml`，在推送和拉取请求时检查。使用 `--strict` 将警告计入失败，`--sync-check` 检查指令差异，`--sarif` 上传扫描结果。运行 `agent-doctor init-ci --nested` 可启用子目录 `AGENTS.md` 冲突检查（AD009）。覆盖已有文件需要 `--force`。也可调用 `initCiWorkflow('.', { sarif: true, strict: true, syncCheck: true, nested: true })`。
 
 在 Ubuntu 或 Windows 上使用组合 Action，无需安装 npm 包。以下示例在检查失败时仍会上传 SARIF。上传步骤需要启用 GitHub Code Scanning，并允许工作流写入安全事件。
 
@@ -135,7 +139,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: maqinag/agent-doctor@v0.5.0
+      - uses: maqinag/agent-doctor@v0.6.0
         id: doctor
         with:
           path: '.'
@@ -143,6 +147,7 @@ jobs:
           format: text
           sarif-file: agent-doctor.sarif
           sync-check: 'false'
+          nested: 'true'
           node-version: '22'
       - uses: github/codeql-action/upload-sarif@v3
         if: ${{ !cancelled() && steps.doctor.outputs.sarif-file != '' }}
@@ -150,4 +155,4 @@ jobs:
           sarif_file: ${{ steps.doctor.outputs.sarif-file }}
 ```
 
-默认检查当前目录，使用 Node.js 22 和 `text` 格式，也支持 `json` 和 `sarif`。两个开关默认关闭。启用 `strict` 后警告也会导致失败，启用 `sync-check` 后会额外执行 `sync --check`。输出 `errors` 和 `warnings` 分别为检查发现的错误数和警告数。指定 `sarif-file` 后会以仓库根目录为基准写入 SARIF 2.1.0 文件，并输出同名路径。只需控制台结果时可省略该参数和上传步骤。
+默认检查当前目录，使用 Node.js 22 和 `text` 格式，也支持 `json` 和 `sarif`。三个开关默认关闭。设置 `nested: 'true'` 可检查子目录的指令冲突，SARIF 中冲突双方的路径均相对于仓库根目录。启用 `strict` 后警告也会导致失败，启用 `sync-check` 后会额外执行 `sync --check`。输出 `errors` 和 `warnings` 分别为检查发现的错误数和警告数。指定 `sarif-file` 后会以仓库根目录为基准写入 SARIF 2.1.0 文件，并输出同名路径。只需控制台结果时可省略该参数和上传步骤。

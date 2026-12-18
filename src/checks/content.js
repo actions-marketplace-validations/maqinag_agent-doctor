@@ -1,11 +1,13 @@
 import { sharedSection } from '../section.js';
 import { glob, read, sensitive } from '../discovery.js';
 
-const token = /\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[\w-]{35}|xox[baprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|[Bb]earer[ \t]+[\w.+/=-]{16,})/g;
-const placeholder = /^(?:sk-(?:ant-)?|ghp_|github_pat_|AIza|xox[baprs]-|AKIA|Bearer\s+)(?:x+|YOUR_[\w-]+|REPLACE_ME[\w-]*|<[^>]+>)$/i;
+const credential = /(?:sk-(?:ant-)?[A-Za-z0-9_-]{20,}|(?:gh[pousr]_|npm_|hf_)[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[\w-]{35}|xox[baprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|[Bb]earer[ \t]+[\w.+/=-]{16,})/;
+const privateKey = /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/;
+const token = new RegExp('\\b' + credential.source + '|' + privateKey.source, 'g');
+const placeholder = /^(?:sk-(?:ant-)?|gh[pousr]_|glpat-|npm_|hf_|github_pat_|AIza|xox[baprs]-|AKIA|Bearer\s+)(?:x+|YOUR_[\w-]+|REPLACE_ME[\w-]*|<[^>]+>)$/i;
 
 // A destructive rewrite warrants a more conservative match than a diagnostic.
-const embeddedToken = new RegExp(token.source.replace(/^\\b/, ''), 'g');
+const embeddedToken = new RegExp(credential.source + '|' + privateKey.source, 'g');
 
 export function containsSecret(text, { embedded = false } = {}) {
   return text.match(embedded ? embeddedToken : token)?.some(value => !placeholder.test(value)) ?? false;

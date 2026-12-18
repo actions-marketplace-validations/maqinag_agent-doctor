@@ -180,3 +180,27 @@ test('section plan reports different-source protection and a blank source withou
   assert.throws(() => syncInstructions(root, { ...options, diff: true }), /--plan.*--diff/);
   assert.throws(() => syncInstructions(root, { ...options, plan: false, force: true }), /empty source/);
 });
+
+test('sync loads source, targets and mode from custom config and respects overrides', t => {
+  const { root, read } = fixture(t, {
+    'rules.md': 'Custom', 'AGENTS.md': 'Default', 'CLAUDE.md': 'Local',
+    'custom.json': { sync: { from: 'rules.md', targets: ['claude'], mode: 'section' } },
+  });
+  const config = 'custom.json';
+  assert.deepEqual(syncInstructions(root, { config }).drift, ['CLAUDE.md']);
+  assert.match(read('CLAUDE.md'), /Local[\s\S]*Custom/);
+  const result = syncInstructions(root, { config, plan: true, from: 'AGENTS.md', targets: 'gemini', mode: 'full' });
+  assert.equal(result.from, 'AGENTS.md');
+  assert.deepEqual(result.drift, ['GEMINI.md']);
+  assert.equal(result.plan.mode, 'full');
+});
+
+test('diff redacts embedded tokens and PEM headers', t => {
+  const { root, write } = fixture(t);
+  for (const value of ['prefix_hf_' + 'Ab12'.repeat(5), '-----BEGIN EC PRIVATE KEY-----']) {
+    write('AGENTS.md', value);
+    const { diffs } = syncInstructions(root, { diff: true, targets: 'claude' });
+    assert.match(diffs['CLAUDE.md'], /\[REDACTED\]/);
+    assert.ok(!diffs['CLAUDE.md'].includes(value));
+  }
+});

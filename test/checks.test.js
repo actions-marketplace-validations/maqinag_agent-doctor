@@ -270,3 +270,48 @@ test('project discovery covers Windsurf, Copilot, Cursor, Gemini and conditional
   ]);
   assert.deepEqual(ids(root), []);
 });
+
+test('MCP URL aliases satisfy AD001 and share AD003 reference checks', t => {
+  const { root, write } = fixture(t);
+  for (const field of ['url', 'serverUrl', 'httpUrl']) {
+    for (const value of ['  ', 42]) {
+      write('.mcp.json', mcp({ [field]: value }));
+      assert.deepEqual(ids(root), ['AD001']);
+    }
+    write('.mcp.json', mcp({ [field]: 'https://$AD_TEST_HOST/${AD_TEST_PATH}', args: ['$AD_TEST_HOST'] }));
+    const findings = checkWorkspace(root).findings;
+    assert.deepEqual(findings.map(f => f.ruleId), ['AD003', 'AD003']);
+    assert.match(findings[1].message, /AD_TEST_PATH/);
+    write('.mcp.json', mcp({ [field]: 'https://example.org' }));
+    assert.deepEqual(ids(root), []);
+  }
+});
+
+test('disabled MCP servers skip only executable and variable checks', t => {
+  const { root, write } = fixture(t);
+  for (const flag of [{ disabled: true }, { enabled: false }]) {
+    write('.mcp.json', mcp({ ...flag, command: '/home/example/missing', args: ['$AD_TEST_MISSING'],
+      env: { TOKEN: 'npm_' + 'a'.repeat(20) } }));
+    assert.deepEqual(ids(root).sort(), ['AD004', 'AD008']);
+    write('.mcp.json', mcp({ ...flag, url: ' ' }));
+    assert.deepEqual(ids(root), ['AD001']);
+  }
+  write('.mcp.json', mcp({ disabled: 'true', command: 'ad-missing-executable', url: '$AD_TEST_HOST' }));
+  assert.deepEqual(ids(root).sort(), ['AD002', 'AD003']);
+});
+
+test('AD004 detects additional tokens and PEM headers without flagging examples', t => {
+  const { root, write } = fixture(t);
+  const prefixes = ['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'glpat-', 'npm_', 'hf_'];
+  const secrets = prefixes.map(prefix => prefix + 'Ab12'.repeat(5));
+  secrets.push('glpat-' + 'Ab_-'.repeat(5), '-----BEGIN PRIVATE KEY-----',
+    'key: -----BEGIN RSA PRIVATE KEY-----', '-----BEGIN OPENSSH PRIVATE KEY-----');
+  write('AGENTS.md', secrets.join('\n'));
+  const findings = checkWorkspace(root).findings;
+  assert.deepEqual(findings.map(f => [f.ruleId, f.line]), secrets.map((_, i) => ['AD004', i + 1]));
+  for (const secret of secrets) assert.ok(!JSON.stringify(findings).includes(secret));
+  const examples = prefixes.flatMap(prefix => ['x'.repeat(25), 'YOUR_TOKEN_GOES_HERE_123',
+    'REPLACE_ME_WITH_A_TOKEN', '<token>', 'a'.repeat(19)].map(value => prefix + value));
+  write('AGENTS.md', [...examples, '-----BEGIN PUBLIC KEY-----', ...secrets.slice(0, 8).map(x => '_' + x)].join('\n'));
+  assert.deepEqual(ids(root), []);
+});

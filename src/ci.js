@@ -3,13 +3,14 @@ import path from 'node:path';
 import { writablePath } from './backup.js';
 import { version } from './version.js';
 
-export function initCiWorkflow(dir = '.', { force, sarif, strict, syncCheck } = {}) {
+export function initCiWorkflow(dir = '.', { force, sarif, strict, syncCheck, nested } = {}) {
   const file = writablePath(path.resolve(dir), '.github/workflows/agent-doctor.yml');
   if (!force && fs.existsSync(file)) throw new Error('Workflow exists. Use --force to replace it.');
 
   const inputs = [];
   if (strict) inputs.push("strict: 'true'");
   if (syncCheck) inputs.push("sync-check: 'true'");
+  if (nested) inputs.push("nested: 'true'");
   if (sarif) inputs.push('sarif-file: agent-doctor.sarif');
 
   let workflow = `name: Agent Doctor

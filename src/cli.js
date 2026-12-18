@@ -6,12 +6,12 @@ const help = `agent-doctor ${version} — audit and sync AI coding agent configu
 Usage:
   agent-doctor check [dir] [--nested] [--format text|json|sarif] [--strict] [--fix] [--config path] [--no-color]
   agent-doctor check --global [--home dir] [--format text|json|sarif] [--strict] [--no-color]
-  agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--plan] [--check] [--format text|json] [--no-color]
+  agent-doctor sync [dir] [--from file] [--targets csv] [--mode full|section] [--force] [--dry-run] [--diff] [--plan] [--check] [--format text|json] [--config path] [--no-color]
   agent-doctor backup list [dir]
   agent-doctor rollback [dir] --latest
-  agent-doctor list [dir] [--nested] [--format text|json] [--no-color]
-  agent-doctor list --global [--home dir] [--format text|json] [--no-color]
-  agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check]
+  agent-doctor list [dir] [--nested] [--format text|json] [--config path] [--no-color]
+  agent-doctor list --global [--home dir] [--format text|json] [--config path] [--no-color]
+  agent-doctor init-ci [dir] [--force] [--sarif] [--strict] [--sync-check] [--nested]
   agent-doctor init [dir] [--force]
   agent-doctor --help, -h
   agent-doctor --version, -v
@@ -28,9 +28,9 @@ const commands = {
   check: { nested: flag, global: flag, home: string, format: string, strict: flag, fix: flag, config: string, 'no-color': flag },
   backup: {},
   rollback: { latest: flag },
-  sync: { mode: string, format: string, force: flag, from: string, targets: string, 'dry-run': flag, diff: flag, plan: flag, check: flag, 'no-color': flag },
-  list: { nested: flag, global: flag, home: string, format: string, 'no-color': flag },
-  'init-ci': { force: flag, sarif: flag, strict: flag, 'sync-check': flag },
+  sync: { config: string, mode: string, format: string, force: flag, from: string, targets: string, 'dry-run': flag, diff: flag, plan: flag, check: flag, 'no-color': flag },
+  list: { config: string, nested: flag, global: flag, home: string, format: string, 'no-color': flag },
+  'init-ci': { force: flag, sarif: flag, strict: flag, 'sync-check': flag, nested: flag },
   init: { force: flag },
 };
 
@@ -71,7 +71,7 @@ export function runCli(args) {
       if (!values.latest) throw new Error('Specify --latest to restore the last available backup.');
       console.log('Restored:', rollbackLatest(dir));
     } else if (command === 'list') {
-      const files = listWorkspace(dir, { nested: values.nested, global: values.global, homeDir: values.home });
+      const files = listWorkspace(dir, { config: values.config, nested: values.nested, global: values.global, homeDir: values.home });
       if (format === 'json') console.log(JSON.stringify(files, null, 2));
       else if (format === 'text') {
         for (const [key, paths] of Object.entries(files)) {
