@@ -37,6 +37,8 @@ export function syncInstructions(dir, options = {}) {
   }
   if (isLocalSource(root, from)) throw new Error('Refusing to sync from a sensitive local file.');
   const source = localPath(root, from);
+  const configPath = path.resolve(root, options.config ?? configName);
+  if (path.relative(configPath, source) === '') throw new Error('Configuration file cannot be the sync source.');
   const label = path.relative(root, source).split(path.sep).join('/');
   const mode = options.mode ?? config.mode ?? 'full';
   if (!['full', 'section'].includes(mode)) throw new Error('Invalid sync mode. Choose full or section.');
@@ -54,6 +56,7 @@ export function syncInstructions(dir, options = {}) {
   for (const name of new Set(names)) {
     const file = targets[name];
     const dest = writablePath(root, file);
+    if (path.relative(configPath, dest) === '') throw new Error('Configuration file cannot be a sync target.');
     if (path.relative(source, dest) === '') throw new Error('Source cannot also be a target.');
     const bytes = snapshot(root, file);
     const before = bytes?.toString('utf8') ?? '';
