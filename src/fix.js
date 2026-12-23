@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { glob, isLocalSource, localPath, read, targets } from './discovery.js';
+import { configName, glob, isLocalSource, localPath, read, samePath, targets } from './discovery.js';
 import { containsSecret, frontmatter, skillName } from './checks/content.js';
 import { renderSection, sharedSection, validSectionSource } from './section.js';
 import { managedBy, managedContent } from './sync.js';
@@ -38,10 +38,11 @@ function renameSkill(file, text) {
   return text.slice(0, start) + fields.replace(/^name:.*$/m, () => replacement) + text.slice(end);
 }
 
-export function applyFixes(files, config, findings) {
+export function applyFixes(files, config, findings, configPath = path.resolve(files.rootDir, configName)) {
   const { rootDir: root } = files;
   const { from, targets: selected } = config.sync;
-  const label = path.relative(root, path.resolve(root, from)).split(path.sep).join('/');
+  const sourcePath = path.resolve(root, from);
+  const label = path.relative(root, sourcePath).split(path.sep).join('/');
   const fixed = [];
   const instructions = [];
   const pending = new Set();
@@ -56,12 +57,14 @@ export function applyFixes(files, config, findings) {
     const before = raw.replace(/^\uFEFF/, '');
     let after;
     if (ruleId === 'AD005') {
-      if (isLocalSource(root, from)) continue;
+      const destPath = path.resolve(root, file);
+      if (isLocalSource(root, from) || samePath(sourcePath, configPath)
+          || samePath(destPath, configPath) || samePath(sourcePath, destPath)) continue;
       const section = sharedSection(before);
       if (section) {
         if (section.invalid || section.from !== label) continue;
       } else if (config.sync.mode === 'section' || !managedBy(raw, label)) continue;
-      if (file === label || !files.instructions.includes(from)
+      if (!files.instructions.includes(from)
           || !selected.some(key => targets[key] === file)) continue;
       const source = read(root, from);
       if (!source.trim() || unsafe(source) || files.mcp.includes(label) || files.local.includes(label)) continue;

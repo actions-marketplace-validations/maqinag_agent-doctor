@@ -3,7 +3,7 @@ import { managedHeader } from './checks/content.js';
 import { previewDiff } from './diff.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { configName, defaults, isLocalSource, loadConfig, localPath, read, targets, workspace } from './discovery.js';
+import { configName, defaults, isLocalSource, loadConfig, localPath, read, samePath, targets, workspace } from './discovery.js';
 import { saveChanges, snapshot, writablePath } from './backup.js';
 
 export function initWorkspace(dir, { force = false } = {}) {
@@ -38,10 +38,16 @@ export function syncInstructions(dir, options = {}) {
   if (isLocalSource(root, from)) throw new Error('Refusing to sync from a sensitive local file.');
   const source = localPath(root, from);
   const configPath = path.resolve(root, options.config ?? configName);
-  if (path.relative(configPath, source) === '') throw new Error('Configuration file cannot be the sync source.');
+  if (samePath(configPath, source)) throw new Error('Configuration file cannot be the sync source.');
   const label = path.relative(root, source).split(path.sep).join('/');
   const mode = options.mode ?? config.mode ?? 'full';
   if (!['full', 'section'].includes(mode)) throw new Error('Invalid sync mode. Choose full or section.');
+  const unique = new Set(names);
+  for (const name of unique) {
+    const dest = writablePath(root, targets[name]);
+    if (samePath(configPath, dest)) throw new Error('Configuration file cannot be a sync target.');
+    if (samePath(source, dest)) throw new Error('Source cannot also be a target.');
+  }
   const body = read(root, from);
   const preview = options.check || options.dryRun || options.diff || options.plan;
   const blank = !body.trim();
@@ -53,11 +59,8 @@ export function syncInstructions(dir, options = {}) {
   const drift = [];
   const diffs = {};
   const plan = options.plan ? { mode, sourceState: blank ? 'blank' : 'ready', targets: [] } : null;
-  for (const name of new Set(names)) {
+  for (const name of unique) {
     const file = targets[name];
-    const dest = writablePath(root, file);
-    if (path.relative(configPath, dest) === '') throw new Error('Configuration file cannot be a sync target.');
-    if (path.relative(source, dest) === '') throw new Error('Source cannot also be a target.');
     const bytes = snapshot(root, file);
     const before = bytes?.toString('utf8') ?? '';
     const plain = before.replace(/^\uFEFF/, '');

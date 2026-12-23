@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkWorkspace, listBackups, syncInstructions } from '../src/index.js';
+import { checkWorkspace, listBackups, listWorkspace, syncInstructions } from '../src/index.js';
 import { fixture } from './helpers.js';
 
 const fix = root => checkWorkspace(root, { fix: true });
@@ -29,6 +29,25 @@ test('AD005 refreshes only existing managed targets selected by config', t => {
   assert.match(read('GEMINI.md'), /\n\nold$/);
   assert.equal(read('.cursorrules'), 'manual');
   assert.throws(() => read('.github/copilot-instructions.md'), { code: 'ENOENT' });
+});
+
+test('AD005 excludes the custom config as a source and leaves managed targets alone', t => {
+  const original = '<!-- Managed by agent-doctor from team.json. Do not edit directly. -->\n\nold';
+  const { root, read } = fixture(t, {
+    'team.json': { sync: { from: 'team.json', targets: ['claude'] } },
+    'CLAUDE.md': original,
+  });
+  assert.deepEqual(listWorkspace(root, { config: 'team.json' }).instructions, ['CLAUDE.md']);
+  assert.deepEqual(checkWorkspace(root, { config: 'team.json', fix: true }).fixed, []);
+  assert.equal(read('CLAUDE.md'), original);
+  assert.deepEqual(listBackups(root), []);
+});
+
+test('AD005 leaves a custom config at a target path unchanged', t => {
+  const { root, read } = fixture(t, { 'AGENTS.md': 'source', 'CLAUDE.md': '{}' });
+  assert.deepEqual(checkWorkspace(root, { config: 'CLAUDE.md', fix: true }).fixed, []);
+  assert.equal(read('CLAUDE.md'), '{}');
+  assert.deepEqual(listBackups(root), []);
 });
 
 test('AD006 preserves comments, BOM, line endings, description and body', t => {
