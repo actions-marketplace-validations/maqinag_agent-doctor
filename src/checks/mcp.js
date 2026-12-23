@@ -6,10 +6,10 @@ import { containsSecret, scanSecrets } from './content.js';
 function executable(command, root) {
   const win = process.platform === 'win32';
   const dirs = path.isAbsolute(command) || command.includes('/') || (win && command.includes('\\'))
-    ? [root] : (process.env.PATH ?? '').split(path.delimiter);
+    ? [root] : (process.env.PATH ?? '').split(path.delimiter).map(dir => dir.replace(/^"|"$/g, '')).filter(Boolean);
   const extensions = win ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';') : [];
   for (const dir of dirs) {
-    const base = path.resolve(root, dir.replace(/^"|"$/g, ''), command);
+    const base = path.resolve(root, dir, command);
     for (const ext of ['', ...extensions]) {
       try {
         if (!fs.statSync(base + ext, { throwIfNoEntry: false })?.isFile()) continue;
@@ -23,9 +23,24 @@ function executable(command, root) {
   return false;
 }
 
+const varRef = /\$(?:\{(?:env:)?([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g;
+
+function resolveCommand(command) {
+  let unresolved = false;
+  const resolved = command.replace(varRef, (full, braced, bare) => {
+    const key = braced ?? bare;
+    if (!Object.hasOwn(process.env, key) || !process.env[key]) {
+      unresolved = true;
+      return full;
+    }
+    return process.env[key];
+  });
+  return unresolved ? null : resolved;
+}
+
 function* references(value) {
   if (typeof value === 'string') {
-    for (const match of value.matchAll(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g)) {
+    for (const match of value.matchAll(varRef)) {
       yield match[1] ?? match[2];
     }
   } else if (value && typeof value === 'object') {
@@ -36,7 +51,7 @@ function* references(value) {
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const string = value => typeof value === 'string' && value.trim();
 
-const homePath = /^(?:[a-z]:[\\/]users[\\/]|\/(?:Users|home)\/)[^\\/]+/i;
+const homePath = /(?:^|=)(?:[a-z]:[\\/]users[\\/]|\/(?:Users|home)\/)[^\\/]+/i;
 
 function checkPaths(server, label, file, add) {
   for (const field of ['command', 'args', 'cwd', 'env']) {
@@ -88,11 +103,14 @@ export function checkMcp(file, text, root, env, add, { global = false } = {}) {
       continue;
     }
     if (server.enabled === false || server.disabled === true) continue;
-    if (string(server.command) && !executable(server.command, root)) {
-      add('AD002', 'warn', file, `${label} executable not found.`, undefined,
-        'Check the command path and PATH.');
+    if (string(server.command)) {
+      const resolved = resolveCommand(server.command);
+      if (resolved !== null && !executable(resolved, root)) {
+        add('AD002', 'warn', file, `${label} executable not found.`, undefined,
+          'Check the command path and PATH.');
+      }
     }
-    const fields = [server.env, server.headers, server.http_headers, server.args, ...urls];
+    const fields = [server.command, server.cwd, server.env, server.headers, server.http_headers, server.args, ...urls];
     const refs = new Set([...references(fields), ...directEnvRefs(server)]);
     for (const key of refs) {
       if (!Object.hasOwn(process.env, key) && !env.has(key)) {

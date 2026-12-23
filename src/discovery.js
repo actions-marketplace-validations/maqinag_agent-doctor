@@ -42,6 +42,20 @@ export function localPath(root, file) {
   return current;
 }
 
+function pathKey(file) {
+  const resolved = path.resolve(file);
+  if (process.platform === 'win32') {
+    const { root } = path.parse(resolved);
+    return root.toLowerCase().replaceAll('\\', '/') + resolved.slice(root.length).split(path.sep)
+      .map(part => part.split(':')[0].replace(/[. ]+$/, '').toLowerCase()).join('/');
+  }
+  return process.platform === 'darwin' ? resolved.toLowerCase() : resolved;
+}
+
+export function samePath(a, b) {
+  return pathKey(a) === pathKey(b);
+}
+
 // Source protection is independent of audit visibility and ignorePaths.
 export function isLocalSource(root, file) {
   const parts = path.relative(root, path.resolve(root, file)).toLowerCase().split(path.sep);
@@ -95,10 +109,12 @@ export function resolveAudit(dir, options) {
   if (options.global && options.nested) throw new Error('--nested cannot be used with --global.');
   const rootDir = workspace(options.global ? options.homeDir ?? os.homedir() : dir);
   const loaded = loadConfig(rootDir, options.config);
+  const configPath = path.resolve(rootDir, options.config ?? configName);
   // Use the same workspace-relative source label as sync before filtering and deduplication.
   const from = path.relative(rootDir, path.resolve(rootDir, loaded.sync.from)).split(path.sep).join('/');
   const config = { ...loaded, sync: { ...loaded.sync, from } };
-  return { config, files: discover(rootDir, config, options.global, options.nested) };
+  const files = discover(rootDir, config, options.global, options.nested, configPath);
+  return { config, configPath, files };
 }
 
 export function listWorkspace(dir, options = {}) {
@@ -136,7 +152,7 @@ function nestedInstructions(root, visible) {
   return found;
 }
 
-export function discover(rootDir, config, global = false, nested = false) {
+export function discover(rootDir, config, global = false, nested = false, configPath = path.resolve(rootDir, configName)) {
   const ignored = config.ignorePaths.map(glob);
   const visible = file => !ignored.some(re => re.test(file));
   const exists = file => visible(file) &&
@@ -167,7 +183,8 @@ export function discover(rootDir, config, global = false, nested = false) {
     return { rootDir, instructions: [], mcp, skills: skillFiles, local: [] };
   }
   const instructions = ['AGENTS.md', ...Object.values(targets)];
-  if (!isLocalSource(rootDir, config.sync.from)) instructions.push(config.sync.from);
+  const { from } = config.sync;
+  if (!isLocalSource(rootDir, from) && !samePath(path.resolve(rootDir, from), configPath)) instructions.push(from);
   if (nested) instructions.push(...nestedInstructions(rootDir, visible));
   for (const entry of children('.cursor/rules')) {
     if (entry.isFile() && entry.name.endsWith('.mdc')) instructions.push(`.cursor/rules/${entry.name}`);

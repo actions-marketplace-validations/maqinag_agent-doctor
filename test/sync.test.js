@@ -41,6 +41,61 @@ test('sync uses config defaults and explicit overrides', t => {
   assert.match(read('CLAUDE.md'), /second$/);
 });
 
+test('invalid target lists fail before writes or backups', t => {
+  const { root } = fixture(t, { 'AGENTS.md': 'source' });
+  for (const targets of [123, {}, [], new Array(1), [['claude']], ['claude', null]]) {
+    assert.throws(() => syncInstructions(root, { targets }), /Choose targets/);
+    assert.deepEqual(fs.readdirSync(root), ['AGENTS.md']);
+    assert.deepEqual(listBackups(root), []);
+  }
+  assert.deepEqual(syncInstructions(root, { targets: 'claude, gemini' }).drift, ['CLAUDE.md', 'GEMINI.md']);
+});
+
+test('custom config cannot be the sync source in any mode', t => {
+  const { root, write } = fixture(t);
+  for (const from of [undefined, 'team.json', './team.json']) {
+    write('team.json', { private: 'never-print-this', sync: { from: from ? 'AGENTS.md' : 'team.json', targets: ['claude'] } });
+    for (const mode of [{}, { diff: true }, { check: true }, { dryRun: true }, { plan: true }]) {
+      for (const force of [false, true]) {
+        assert.throws(() => syncInstructions(root, { config: 'team.json', from, ...mode, force }), error => {
+          assert.match(error.message, /Configuration file cannot be the sync source/i);
+          assert.doesNotMatch(error.message, /never-print-this/);
+          return true;
+        });
+      }
+    }
+  }
+  assert.deepEqual(fs.readdirSync(root), ['team.json']);
+  assert.deepEqual(listBackups(root), []);
+});
+
+test('a custom config target blocks the entire sync even with force', t => {
+  const { root, read } = fixture(t, { 'AGENTS.md': 'source', 'CLAUDE.md': '{}' });
+  for (const force of [false, true]) {
+    assert.throws(() => syncInstructions(root, { config: 'CLAUDE.md', targets: ['gemini', 'claude'], force }),
+      /Configuration file cannot be a sync target/i);
+    assert.equal(read('CLAUDE.md'), '{}');
+    assert.throws(() => read('GEMINI.md'), { code: 'ENOENT' });
+    assert.deepEqual(listBackups(root), []);
+  }
+});
+
+test('sync rejects case and Win32 aliases of sources, targets and configs', t => {
+  if (!['win32', 'darwin'].includes(process.platform)) return t.skip();
+  const { root } = fixture(t, { 'AGENTS.md': 'source', 'claude.md': '{}', 'TEAM.JSON': '{}' });
+  const sync = options => syncInstructions(root, { targets: ['claude'], force: true, ...options });
+  assert.throws(() => sync({ from: 'claude.md' }), /Source cannot also be a target/i);
+  assert.throws(() => sync({ config: 'TEAM.JSON', from: 'team.json' }), /Configuration file cannot be the sync source/i);
+  assert.throws(() => sync({ config: 'claude.md' }), /Configuration file cannot be a sync target/i);
+  if (process.platform === 'win32') {
+    assert.throws(() => sync({ from: 'claude.md.' }), /Source cannot also be a target/i);
+    for (const from of ['team.json ', 'team.json::$DATA']) {
+      assert.throws(() => sync({ config: 'TEAM.JSON', from }), /Configuration file cannot be the sync source/i);
+    }
+  }
+  assert.deepEqual(listBackups(root), []);
+});
+
 test('a hard-linked target cannot overwrite the source', t => {
   const { root, read } = fixture(t, { 'AGENTS.md': 'original' });
   try {

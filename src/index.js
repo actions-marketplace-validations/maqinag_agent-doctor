@@ -18,7 +18,7 @@ export function checkGlobal(options = {}) {
 
 export function checkWorkspace(dir, options = {}) {
   if (options.global && options.fix) throw new Error('--fix cannot be used with --global. Global audits are read-only.');
-  const { files, config } = resolveAudit(dir, options);
+  const { files, config, configPath } = resolveAudit(dir, options);
   const { rootDir } = files;
   const findings = [];
   const summary = { errors: 0, warnings: 0, info: 0 };
@@ -49,7 +49,7 @@ export function checkWorkspace(dir, options = {}) {
   if (options.nested) checkConflicts(instructions, add);
   checkIgnore(files, add);
   if (options.fix) {
-    const fixed = applyFixes(files, config, findings);
+    const fixed = applyFixes(files, config, findings, configPath);
     return { ...checkWorkspace(rootDir, { ...options, fix: false }), fixed };
   }
   return { version, rootDir, summary, findings };

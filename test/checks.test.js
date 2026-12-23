@@ -58,6 +58,50 @@ test('AD002 resolves a workspace executable and PATH including Windows extension
   assert.deepEqual(ids(root), ['AD002']);
 });
 
+test('AD002 expands command variables and skips unresolved commands', t => {
+  const { root, write } = fixture(t, { '.gitignore': '.env' });
+  const original = process.env.AD_TEST_BIN;
+  t.after(() => {
+    if (original === undefined) delete process.env.AD_TEST_BIN;
+    else process.env.AD_TEST_BIN = original;
+  });
+  const findings = () => ids(root).filter(id => id !== 'AD008');
+  for (const command of ['$AD_TEST_BIN', '${AD_TEST_BIN}', '${env:AD_TEST_BIN}']) {
+    write('.mcp.json', mcp({ command }));
+    process.env.AD_TEST_BIN = process.execPath;
+    assert.deepEqual(findings(), []);
+    process.env.AD_TEST_BIN = path.join(root, 'missing');
+    assert.deepEqual(findings(), ['AD002']);
+  }
+  process.env.AD_TEST_BIN = '';
+  assert.deepEqual(findings(), []);
+  delete process.env.AD_TEST_BIN;
+  assert.deepEqual(findings(), ['AD003']);
+  write('.env', 'AD_TEST_BIN=missing\n');
+  assert.deepEqual(findings(), []);
+});
+
+test('AD002 ignores empty PATH entries when searching for bare commands', t => {
+  const { root } = fixture(t, { demo: '', '.mcp.json': mcp({ command: 'demo' }) });
+  fs.chmodSync(path.join(root, 'demo'), 0o755);
+  const original = process.env.PATH;
+  t.after(() => {
+    if (original === undefined) delete process.env.PATH;
+    else process.env.PATH = original;
+  });
+  for (const value of ['', '""', path.dirname(process.execPath) + path.delimiter]) {
+    process.env.PATH = value;
+    assert.deepEqual(ids(root), ['AD002']);
+  }
+});
+
+test('AD003 checks command and cwd including env-prefixed references', t => {
+  const { root } = fixture(t, { '.mcp.json': mcp({
+    command: '${env:AD_MISSING_BIN_923}/demo', cwd: '$AD_MISSING_DIR_923',
+  }) });
+  assert.deepEqual(ids(root), ['AD003', 'AD003']);
+});
+
 test('AD003 checks process and dotenv keys and deduplicates missing references', t => {
   const { root } = fixture(t, {
     '.env': 'export LOCAL_TEST=secret\n',
@@ -178,9 +222,17 @@ test('AD008 detects per-user paths across project formats without printing value
   assert.ok(!ids(root).includes('AD008'));
 });
 
+test('AD008 detects per-user paths in flag values', t => {
+  const { root, write } = fixture(t);
+  for (const arg of ['--config=/Users/private-name/app.json', '--dir=C:\\Users\\private-name\\app']) {
+    write('.mcp.json', mcp({ command: 'node', args: [arg] }));
+    assert.deepEqual(ids(root), ['AD008']);
+  }
+});
+
 test('AD008 permits portable paths, system paths and normal commands', t => {
   const { root } = fixture(t, { '.mcp.json': mcp({
-    command: 'node', args: ['tools/run.js', '${HOME}/bin', './home/user', '/usr/bin/node'],
+    command: 'node', args: ['tools/run.js', '${HOME}/bin', './home/user', '/usr/bin/node', 'https://example.com/Users/demo'],
     cwd: '../demo', env: { DIR: 'C:/Program Files/tools' }, headers: { sample: '/home/user/demo' },
   }) });
   assert.ok(!ids(root).includes('AD008'));
